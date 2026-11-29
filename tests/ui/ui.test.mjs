@@ -27,6 +27,8 @@ const p = await b.newPage({ viewport: { width: 560, height: 1100 }, deviceScaleF
 const errs = [];
 p.on("pageerror", (e) => errs.push(String(e)));
 p.on("console", (m) => { if (m.type() === "error" || /Symbol fehlt/.test(m.text())) errs.push(m.text()); });
+// 📥 Download-Zahl wie aus der Release-ZIP (im Repo steht nur ein Platzhalter mit 0)
+await p.route("**/fixkosten/files/downloads.json*", (r) => r.fulfill({ json: { downloads: 1234, stand: "2026-11-27" } }));
 await p.goto(`http://localhost:${port}/`);
 await p.waitForFunction(() => window.__ready);
 await p.waitForTimeout(200);
@@ -405,7 +407,10 @@ check("Meine Konten zugeklappt", await sr(`return !!h.querySelector('[data-a="se
 
 // 📖 Anleitung wie bei der Einkaufsliste
 await sr(`h.querySelector('.foot [data-v="guide"]').click();`);
-check("Anleitung: Kästen, Was ist neu zuerst, Credits wie Einkaufsliste (Logo, 4 Knöpfe, PayPal)", await sr(`const s = h.querySelectorAll('details.elg-sec'); return s.length >= 14 && /Was ist neu/.test(s[0].textContent) && !!h.querySelector('.elcredits a.elcbtn.pp') && h.querySelectorAll('.elcredits a.elcbtn').length === 4 && /mister-m\.webp/.test(h.querySelector('.elcredits .ellogo img')?.getAttribute('src') || '');`));
+check("Anleitung: Kästen, Was ist neu zuerst, Credits wie Einkaufsliste (Logo, ⭐ Stern + 4 Knöpfe, PayPal)", await sr(`const s = h.querySelectorAll('details.elg-sec'); return s.length >= 14 && /Was ist neu/.test(s[0].textContent) && !!h.querySelector('.elcredits a.elcbtn.pp') && h.querySelectorAll('.elcredits a.elcbtn').length === 5 && /fixkosten-card$/.test(h.querySelector('.elcredits a.elcbtn.star')?.href || '') && /mister-m\.webp/.test(h.querySelector('.elcredits .ellogo img')?.getAttribute('src') || '');`));
+await p.waitForTimeout(150);
+check("Credits: 📥 rund 1.234 Downloads (Stand letztes Release)", await sr(`const e = h.querySelector('.elcredits [data-fkdl]'); return !!e && !e.hidden && e.textContent.includes("rund 1.234 Downloads (Stand letztes Release)");`));
+if (shots) await sr(`h.querySelector(".elcredits").closest("details").open = true;`), await p.locator("#c1 .elcredits").first().screenshot({ path: path.join(shots, "17-credits-downloads.png") });
 await sr(`const q = h.querySelector('.elg-q'); q.value = "fingerabdruck"; q.dispatchEvent(new Event('input'));`);
 check("Anleitung: Suche filtert", await sr(`const v = [...h.querySelectorAll('details.elg-sec')].filter((x) => !x.hidden); return v.length >= 1 && v.length < 5 && v.every((x) => x.open);`));
 await sr(`const q = h.querySelector('.elg-q'); q.value = ""; q.dispatchEvent(new Event('input')); h.querySelector('details.elg-sec').open = true;`);
@@ -698,6 +703,13 @@ if (new Date().getDate() >= 6) {
   await p.waitForTimeout(150);
   await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._sheet = null; c._force = true; c._render(); });
   check("Abbuchung fehlt: ausgeschaltet = kein Hinweis", await sr(`return !h.querySelector('.latehint');`));
+  // ↩️ 1.0.4-beta.3: nach „Fixkosten-Haken zurücksetzen“ (reset_day = heute) diesen Monat keine Warnung für Tage bis heute
+  await p.evaluate(() => { const n = new Date(); fake.data.settings.late_on = true; fake.data.month = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; fake.data.reset_day = n.getDate(); cb(JSON.parse(JSON.stringify(fake.data))); });
+  await p.waitForTimeout(80);
+  check("Nach Zurücksetzen: kein „Abbuchung fehlt?“ und kein roter Rahmen", await sr(`return !h.querySelector('.latehint') && !h.querySelector('.item.late');`), await sr(`return h.querySelector('.latehint')?.textContent || '-';`));
+  await p.evaluate(() => { fake.data.reset_day = 0; cb(JSON.parse(JSON.stringify(fake.data))); });
+  await p.waitForTimeout(80);
+  check("Ohne Zurücksetzen: Hinweis wieder da", await sr(`return /Abbuchung fehlt\?/.test(h.querySelector('.latehint')?.textContent || '');`));
   await p.evaluate(() => { fake.data.settings.late_on = true; const x = fake.data.posten.find((q) => q.id === "p6"); delete x.day; cb(JSON.parse(JSON.stringify(fake.data))); });
   await p.waitForTimeout(80);
 }
@@ -766,8 +778,13 @@ if (new Date().getDate() >= 6) {
   check("Bearbeiten: Fixkosten aufgeklappt mit Gruppen-Liste und Haken-Knopf", await sr(`return h.querySelectorAll('[data-grip="gruppe"]').length === 2 && !!h.querySelector('[data-a="resetpart"][data-v="paid"]');`));
   await shot("29-bearbeiten-fixkosten.png");
   const dlg = (dl) => dl.accept(); p.on("dialog", dlg);
+  await p.evaluate(() => { window._lastConfirm = ""; window.confirm = (t) => { window._lastConfirm = t; return true; }; });
+  await p.evaluate(() => { const id = fake.data.posten[0].id; fake.data.month_price = { [id]: 1 }; fake.data.skip = { [id]: Date.now() }; });
   await sr(`h.querySelector('[data-a="resetpart"][data-v="paid"]').click();`);
   await p.waitForTimeout(150);
+  // ↩️ 1.0.4-beta.1: der Fixkosten-Knopf räumt auch Sonderpreise + Aussetzen weg und sagt das vorher
+  check("Haken zurücksetzen (Fixkosten): Abfrage nennt Sonderpreise", await p.evaluate(() => /Sonderpreise/.test(window._lastConfirm)));
+  check("Haken zurücksetzen (Fixkosten): Sonderpreise und Aussetzen weg", await p.evaluate(() => !Object.keys(fake.data.month_price || {}).length && !Object.keys(fake.data.skip || {}).length));
   await sr(`h.querySelector('[data-v="e:einnahme"]').click();`);
   await p.waitForTimeout(60);
   await sr(`h.querySelector('[data-a="resetpart"][data-v="received"]').click();`);

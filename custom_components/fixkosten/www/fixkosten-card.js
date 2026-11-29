@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.3";
+const FK_VERSION = "1.0.4";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -16,6 +16,12 @@ const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", 
 const QKEY = "fixkosten_queue";
 const PAYPAL = "https://paypal.me/MarcoStrickmann";
 const REPO = "https://github.com/misterm2310/fixkosten-card";
+// 📥 Download-Zahl für die Credits: liegt als kleine Datei in der Release-ZIP (vom Release geschrieben).
+// Wird nur EINMAL vom eigenen Home Assistant geladen – kein Aufruf an GitHub. Fehlt sie: keine Zeile.
+let FK_DL = null, fkDlLoad = null;
+const fkLoadDownloads = () => fkDlLoad ||= fetch(`/fixkosten/files/downloads.json?v=${FK_VERSION}`, { cache: "no-cache" })
+  .then((r) => (r.ok ? r.json() : null)).then((j) => { const n = Number(j?.downloads); FK_DL = n > 0 ? n : 0; }).catch(() => { FK_DL = 0; });
+const fkDlText = () => (FK_DL > 0 ? `📥 ${FK_LANG === "en" ? `about ${FK_DL.toLocaleString("en")} downloads (as of last release)` : `rund ${FK_DL.toLocaleString("de-DE")} Downloads (Stand letztes Release)`}` : "");
 
 // 📖 Anleitung – einfach erklärt, Kapitel zum Aufklappen
 const FK_GUIDE = [
@@ -41,6 +47,11 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.4", "🎉 <b>Offizielle Version 1.0.4:</b> Alles aus 4 Betas ist jetzt fest drin – danke fürs Testen! · ↩️ <b>„Fixkosten-Haken zurücksetzen“ macht einen frischen Monat:</b> auch Sonderpreise und „⏭️ Diesen Monat aussetzen“ fliegen raus · 🤫 Danach ist Ruhe: Posten, deren Tag schon vorbei war, melden diesen Monat kein „⚠️ Abbuchung fehlt?“ mehr · ⭐ <b>Stern-Knopf</b> in den Credits · 📦 Jede Version kommt als ZIP, so zählt GitHub die Downloads · 📥 <b>Download-Zahl</b> in den Credits (rund N Downloads, ohne Internet)"],
+  ["1.0.4-beta.4", "📥 <b>Download-Zahl in den Credits:</b> Unter 🙏 Credits steht jetzt „rund N Downloads (Stand letztes Release)“. Die Zahl schreibt GitHub beim Release in eine kleine Datei, die mit in die ZIP kommt – die Karte liest sie nur bei dir zu Hause, es geht nichts ins Internet. Zwischen zwei Versionen bleibt die Zahl darum gleich."],
+  ["1.0.4-beta.3", "🤫 <b>Nach „Fixkosten-Haken zurücksetzen“ ist Ruhe:</b> Posten, deren Tag schon vor dem Zurücksetzen war, melden diesen Monat kein „⚠️ Abbuchung fehlt?“ mehr – kein roter Hinweis oben, kein roter Rahmen, auch nicht im Sensor. Ab dem 1. warnt wieder alles wie gewohnt. Die Abfrage vor dem Zurücksetzen sagt es dazu."],
+  ["1.0.4-beta.2", "⭐ <b>Stern-Knopf in den Credits:</b> Gefällt dir die Karte? Unter 🙏 Credits führt „⭐ Gib uns einen Stern“ direkt zu GitHub · 📦 <b>Download-Zähler:</b> Jede neue Version hängt jetzt als fertige ZIP-Datei am Release, HACS lädt diese ZIP – so zählt GitHub endlich mit, wie oft die Fixkosten geladen werden (Schild oben im README). Es wird nichts getrackt und nichts von dir übertragen."],
+  ["1.0.4-beta.1", "↩️ <b>„Fixkosten-Haken zurücksetzen“ macht jetzt einen frischen Monat:</b> Der Knopf unter „Bearbeiten“ nimmt nicht nur die Haken weg, sondern auch alle <b>Sonderpreise</b> („nur diesen Monat“) und alle <b>„⏭️ Diesen Monat aussetzen“</b> – genau wie der Monatswechsel. Danach gilt überall wieder der gespeicherte Preis. Die Abfrage vorher sagt es dazu. Der Einnahmen-Knopf bleibt, wie er war."],
   ["1.0.3", "🎉 <b>Offizielle Version 1.0.3:</b> Alles aus 6 Betas ist jetzt fest drin – danke fürs Testen! · ⏭️ <b>Diesen Monat aussetzen:</b> Betrag antippen → Posten zählt diesen Monat nirgends mit, nächsten Monat von selbst wieder da · ⚠️ <b>Nach 5 Tagen noch offen? Warnen</b> – für Fixkosten mit festem Tag und für Ausgaben, mit rotem Rahmen und Hinweis oben (abschaltbar in ⚙️) · 🔀 <b>Umbuchen</b> von Topf zu Topf oder aufs Konto · 🐷 Topf-Zahl antippen = direkt in der Zeile ändern · 📈 <b>Dein Konto im Monat:</b> Kontostand-Kurve Tag für Tag in der Statistik · 📂 „Bearbeiten“ zum Zuklappen, Gruppen bei den Fixkosten, ↩️ Haken zurücksetzen getrennt für Fixkosten und Einnahmen · 🧹 Weniger ⓘ (Erklärungen in ⚙️) · 🔄 Offline-App schickt den Postausgang im Hintergrund nach"],
   ["1.0.3-beta.6", "⏭️ <b>Diesen Monat aussetzen:</b> Wird ein Posten diesen Monat nicht abgebucht? Hinten auf den Betrag tippen → <b>„Diesen Monat aussetzen“</b>. Er zählt dann nirgends mit, auch keine „Abbuchung fehlt?“-Warnung. Nächsten Monat ist er von selbst wieder da. Versehen? Gleiche Stelle → „Doch abbuchen“."],
   ["1.0.3-beta.5", "🧹 <b>Weniger ⓘ:</b> In der Übersicht und unter „Bearbeiten“ sind die ⓘ wieder weg – zu aufdringlich. Erklärungen gibt's nur noch in ⚙️ Einstellungen (und in der Statistik)."],
@@ -491,7 +502,8 @@ function lateBookings(d, now = Date.now()) {
 function lateItems(d, now = new Date()) {
   if (d.settings?.late_on === false) return [];
   const today = now.getDate(), last = fkLastDay(now);
-  return d.posten.filter((p) => p.day && countsThisMonth(d, p) && !d.paid?.[p.id]?.paid && today >= Math.min(Number(p.day), last) + FK_LATE_DAYS)
+  const rd = d.month === monthKey(now) ? Number(d.reset_day) || 0 : 0; // ↩️ von Hand zurückgesetzt: Tage bis dahin warnen diesen Monat nicht (Marco)
+  return d.posten.filter((p) => p.day && countsThisMonth(d, p) && !d.paid?.[p.id]?.paid && Math.min(Number(p.day), last) > rd && today >= Math.min(Number(p.day), last) + FK_LATE_DAYS)
     .map((p) => ({ id: p.id, name: p.name, day: Number(p.day), amount: pamt(d, p), group: p.group }));
 }
 function summary(d) {
@@ -555,7 +567,7 @@ function applyLocal(d, op) {
   } else if (t === "received") {
     d.received = d.received || {};
     if (!op.month || op.month === d.month) d.received[op.id] = { paid: !!op.value, ts: op.ts };
-  } else if (t === "reset_checks") { if (op.scope !== "received") d.paid = {}; if (op.scope !== "paid") d.received = {}; } // ↩️ scope: nur Fixkosten / nur Einnahmen
+  } else if (t === "reset_checks") { if (op.scope !== "received") { d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = new Date().getDate(); } if (op.scope !== "paid") d.received = {}; } // ↩️ scope: nur Fixkosten (mit Sonderpreisen + Aussetzen) / nur Einnahmen
   else if (t === "konto") {
     if ("balance" in op) { d.konto.balance = parseMoney(op.balance); d.konto.updated = op.ts; }
   } else if (t === "booking_add") {
@@ -838,6 +850,7 @@ a.btn.paypal { background:#0070ba; border-color:#0070ba; color:#fff; }
 a.elcbtn { color:var(--primary-text-color); background:var(--secondary-background-color, rgba(127,127,127,.12)); border-radius:12px; padding:10px 14px; text-decoration:none; font-weight:500; }
 a.elcbtn.pp { display:inline-flex; align-items:center; gap:8px; background:#0070BA; color:#fff; border:2px solid #003087; font-weight:700; }
 .elcbtn.pp svg { width:20px; height:20px; flex:none; }
+a.elcbtn.star { background:#fbc02d; color:#3e2723; border:2px solid #f57f17; font-weight:700; }
 .elcsmall { opacity:.7; font-size:.9em; }
 a { color:var(--pc); }
 /* 🧮 Taschenrechner */
@@ -1437,7 +1450,7 @@ class FixkostenCard extends HTMLElement {
     // 🗂️ Darunter die Gruppen selbst (gehören zu den Fixkosten, Marco) mit ＋ Gruppe, und ↩️ Haken zurücksetzen.
     const loose = d.posten.filter((p) => !groups.some((g) => g.id === p.group));
     let h = head("posten", "calendar-month-outline", "var(--pc)", "Fixkosten", String(d.posten.length),
-      "⠿ Am Griff ziehen = Reihenfolge ändern, auch in eine andere Gruppe. <b>＋ Gruppe</b> legt eine Gruppe an (z. B. „ab dem 15.“), Gruppe antippen = Name, Starttag oder löschen. <b>↩️ Haken zurücksetzen</b> nimmt alle Fixkosten-Haken dieses Monats weg (das passiert sonst automatisch am Monatsanfang).",
+      "⠿ Am Griff ziehen = Reihenfolge ändern, auch in eine andere Gruppe. <b>＋ Gruppe</b> legt eine Gruppe an (z. B. „ab dem 15.“), Gruppe antippen = Name, Starttag oder löschen. <b>↩️ Haken zurücksetzen</b> nimmt alle Fixkosten-Haken dieses Monats weg, dazu alle Sonderpreise und „Aussetzen“ (wie sonst automatisch am Monatsanfang).",
       newBtn("posten") + newBtn("gruppe", "Gruppe"));
     if (isOpen("posten")) {
       h += form("posten") + (d.posten.length ? `<div class="olist" data-list="posten">`
@@ -1722,12 +1735,19 @@ class FixkostenCard extends HTMLElement {
   // 🙏 Credits – genau wie bei der Einkaufsliste (Logo, Version, Knöpfe, PayPal), in ⚙️ und in der Anleitung
   _creditsHtml() {
     const t = (de, en) => (FK_LANG === "en" ? en : de);
+    // 📥 Download-Zahl einmal nachladen und dann in die schon gezeichneten Credits eintragen
+    if (FK_DL === null) fkLoadDownloads().then(() => (this.shadowRoot || this).querySelectorAll("[data-fkdl]").forEach((el) => { el.textContent = fkDlText(); el.hidden = !(FK_DL > 0); }));
     return `<div class="elcredits" translate="no">
       <div class="ellogo"><img src="/fixkosten/files/mister-m.webp?v=${FK_VERSION}" alt="Mister-M" loading="lazy"></div>
       <p class="elcv"><b>Fixkosten</b> v${FK_VERSION}</p>
       <p>${t("Gemacht von <b>Mister-M</b> – mit Hilfe von Claude 🤖", "Made by <b>Mister-M</b> – with help from Claude 🤖")}</p>
       <p>${t("Ich versuche, Updates und Fehler-Korrekturen zeitnah zu erledigen.", "I try to ship updates and fixes promptly.")}</p>
+      <p class="elcsmall" data-fkdl ${FK_DL > 0 ? "" : "hidden"}>${fkDlText()}</p>
       <p class="elcsmall">📅 ${t("Neue offizielle Versionen kommen immer sonntags. An den anderen Tagen gibt es nur Test-Versionen (Beta) – die siehst du in HACS unter „Beta-Versionen anzeigen“.", "New official versions always come out on Sundays. On the other days there are only test versions (beta) – you see them in HACS under “Show beta versions”.")}</p>
+      <div class="elcbtns">
+        <a class="elcbtn star" href="${REPO}" target="_blank" rel="noopener">⭐ ${t("Gefällt dir die Karte? Gib uns einen Stern", "Like the card? Give us a star")}</a>
+      </div>
+      <p class="elcsmall">${t("Auf GitHub oben rechts auf „⭐ Star“ tippen (braucht ein kostenloses GitHub-Konto) – so sehe ich, wie vielen die Karte gefällt, und andere finden sie leichter. Beim Antippen öffnet sich GitHub im Browser; vorher geht nichts ins Internet.", "On GitHub, tap “⭐ Star” at the top right (needs a free GitHub account) – that shows me how many people like the card and helps others find it. Tapping opens GitHub in your browser; nothing goes to the internet before that.")}</p>
       <div class="elcbtns">
         <a class="elcbtn" href="${REPO}" target="_blank" rel="noopener">🐙 GitHub</a>
         <a class="elcbtn" href="${REPO}/discussions" target="_blank" rel="noopener">💡 ${t("Idee oder Wunsch", "Idea or request")}</a>
@@ -2068,7 +2088,7 @@ class FixkostenCard extends HTMLElement {
     }
     else if (a === "sdir") { this._standDir = el.dataset.v === "get" ? "get" : "pay"; redraw(); setTimeout(() => this.shadowRoot.querySelector('form[data-a="standadd"] input[name="name"]')?.focus(), 30); }
     else if (a === "potamt") { this._potEdit = id; this._open = null; redraw(); setTimeout(() => { const i = this.shadowRoot.querySelector("form.potinline input"); i?.focus(); i?.select?.(); }, 30); } // ✏️ Topf-Zahl direkt ändern
-    else if (a === "resetpart") { const paid = el.dataset.v === "paid"; if (fkConfirm(paid ? "Alle Fixkosten-Haken dieses Monats entfernen?" : "Alle Einnahmen-Haken dieses Monats entfernen?")) this._send({ type: "reset_checks", scope: paid ? "paid" : "received" }); } // ↩️ nur dieser Abschnitt
+    else if (a === "resetpart") { const paid = el.dataset.v === "paid"; if (fkConfirm(paid ? "Alle Fixkosten-Haken dieses Monats entfernen?\n\nAuch alle Sonderpreise („nur diesen Monat“) und „Diesen Monat aussetzen“ gehen weg – danach gilt wieder der gespeicherte Preis.\n\nBis Monatsende kommt für Posten bis heute kein „Abbuchung fehlt?“ mehr." : "Alle Einnahmen-Haken dieses Monats entfernen?")) this._send({ type: "reset_checks", scope: paid ? "paid" : "received" }); } // ↩️ nur dieser Abschnitt
     else if (a === "lateopen") { if (el.dataset.v) this._openSec.add("g:" + el.dataset.v); else this._openSec.delete("ausgaben_zu"); redraw(); setTimeout(() => this.shadowRoot.querySelector(".item.late")?.scrollIntoView({ block: "center", behavior: "smooth" }), 40); } // ⚠️ Gruppe aufklappen
     else if (a === "setlate") this._send({ type: "settings", settings: { late_on: el.checked } });
     else if (a === "sec") { const k = el.dataset.v; this._openSec.has(k) ? this._openSec.delete(k) : this._openSec.add(k); redraw(); }

@@ -6,7 +6,7 @@
 
 **How much money is really left this month?** The card shows exactly that: big and at a glance, in your dashboard, in the sidebar and as a phone app that also works offline.
 
-One click opens it right in your Home Assistant: [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=misterm2310&repository=fixkosten-card&category=integration) [![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fixkosten)
+One click opens it right in your Home Assistant: [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=misterm2310&repository=fixkosten-card&category=integration) [![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fixkosten) [![Downloads](https://img.shields.io/github/downloads/misterm2310/fixkosten-card/total?label=Downloads)](https://github.com/misterm2310/fixkosten-card/releases)
 
 ![Preview – made-up example values only](docs/screenshot.png)
 
@@ -17,7 +17,7 @@ One click opens it right in your Home Assistant: [![Open in HACS](https://my.hom
 ## ✨ What does it do?
 
 - 💰 **Available** = balance − open fixed costs − payments (card, PayPal, cash …) not yet debited.
-- 📋 **Fixed costs in groups** like "from the 1st" and "from the 15th" – collapsible, check them off when debited. Optional fixed day – ⚠️ **debit missing?** If an item is still not ticked 5 days after its day – or an expense has been “not yet debited” for 5 days – it gets a red frame and a hint appears at the top (switch in ⚙️ → Calculation & warning → “Still open after 5 days? Warn”). Paused items shown greyed out. Different price just this month? Tap the amount. Not debited at all this month? Tap the amount → ⏭️ “Skip this month” (no warning, back next month).
+- 📋 **Fixed costs in groups** like "from the 1st" and "from the 15th" – collapsible, check them off when debited. Optional fixed day – ⚠️ **debit missing?** If an item is still not ticked 5 days after its day – or an expense has been “not yet debited” for 5 days – it gets a red frame and a hint appears at the top (switch in ⚙️ → Calculation & warning → “Still open after 5 days? Warn”). After “Reset fixed-cost ticks” items whose day was up to that day stay quiet until the end of the month. Paused items shown greyed out. Different price just this month? Tap the amount. Not debited at all this month? Tap the amount → ⏭️ “Skip this month” (no warning, back next month).
 - ⠿ **Reorder everything** by dragging (items also into another group), ↩️ **undo** after deleting.
 - 💳 **Card payments** via quick buttons ("bakery 5.75") – subtracted immediately.
 - 🧮 **Calculator** at the top of the card, result straight into a payment or the balance, keyboard works on a PC. 💡 Button to keep the screen on.
@@ -67,7 +67,7 @@ Behind a reverse proxy only `/fixkosten/*`, `/auth/*` and `/api/*` are needed. F
 
 <details><summary>Card settings, sidebar, PIN lock and PIN reset – <i>expand</i></summary>
 
-**In the card (⚙️)**, tiles in categories that each open their own window: reset checks at the start of a month (default on; reset by hand under “Edit” for fixed costs or income), subtract open balances (default off), warning limit, quick buttons (one per line), offline app address with copy button, CSV import/export (admins only), 📜 history log (on/off, clear), 👁️ view (hide sections, blur the income/pots totals and "Komplett" – hover or tap for 4 seconds to show, labels, mascot – for everyone; calm mode – this device only; light/dark – offline app) and the 🔒 **PIN lock** (optionally for the whole card) (4–8 digits) for ⚙️ and "Bearbeiten". 5 wrong attempts = 1 minute pause. Unlocking also works offline: the card checks the PIN itself with a strongly hashed offline key (never the PIN itself) – enter the PIN once while online first.
+**In the card (⚙️)**, tiles in categories that each open their own window: reset checks at the start of a month (default on; reset by hand under “Edit” for fixed costs or income – the fixed-costs button also clears special prices and “skip this month”, like the month change), subtract open balances (default off), warning limit, quick buttons (one per line), offline app address with copy button, CSV import/export (admins only), 📜 history log (on/off, clear), 👁️ view (hide sections, blur the income/pots totals and "Komplett" – hover or tap for 4 seconds to show, labels, mascot – for everyone; calm mode – this device only; light/dark – offline app) and the 🔒 **PIN lock** (optionally for the whole card) (4–8 digits) for ⚙️ and "Bearbeiten". 5 wrong attempts = 1 minute pause. Unlocking also works offline: the card checks the PIN itself with a strongly hashed offline key (never the PIN itself) – enter the PIN once while online first.
 
 **In Home Assistant** (Settings → Devices & services → Fixkosten → **Configure**):
 - **Show in sidebar** – Fixkosten as its own sidebar entry.
@@ -102,6 +102,10 @@ Actions: `fixkosten.abhaken`, `kontostand_setzen`, `buchung_hinzufuegen`, `topf_
 ---
 
 ## 💙 Like it?
+
+⭐ **Like the card? Give us a star:** on [GitHub](https://github.com/misterm2310/fixkosten-card), tap “⭐ Star” at the top right (free GitHub account needed) – that shows me how many people like the Fixkosten card and helps others find it. The button is also under ⚙️ → Credits.
+
+📊 **Download counter:** the “Downloads” badge at the top counts how often the ready-made ZIP file of the releases (betas and official versions together) was downloaded. Only GitHub counts this, nothing about you is sent. The number also shows under ⚙️ → Credits (“about N downloads, as of last release”) – it is packed into the ZIP at release time, the card never asks GitHub for it.
 
 It is and stays **free**. If you like, you can send me a small donation via PayPal – completely voluntary: [paypal.me/MarcoStrickmann](https://paypal.me/MarcoStrickmann). The link is also under ⚙️ → Credits. Thank you! 🙏
 

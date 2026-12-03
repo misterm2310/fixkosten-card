@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.5-beta.1";
+const FK_VERSION = "1.0.5-beta.2";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -47,6 +47,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.5-beta.2", "🇬🇧 <b>Englische Anleitung komplett:</b> Die README auf Englisch ist jetzt genauso ausführlich wie die deutsche – mit allen Funktionen im Detail, Bedienung, Einstellungen, CSV, Monatswechsel, Karten-Optionen, Sensoren, mehreren Büchern und Fragen. · 🐶 <b>Wachhund für den Bauplan:</b> Einmal im Monat schaut GitHub (Dependabot), ob die Prüf- und Release-Werkzeuge veraltet sind, und schlägt ein Update vor. An der Karte selbst ändert sich nichts."],
   ["1.0.5-beta.1", "🗓️ <b>Neuen Monat starten:</b> Ab dem 20. heißt der Knopf unter „Bearbeiten“ → Fixkosten <b>„Neuen Monat starten“</b>. Drück ihn am Gehaltstag – dann rechnet die Karte schon mit dem nächsten Monat: Posten „nur im Dezember“ zählen sofort mit (auch in „Verfügbar“), der alte Monat kommt in die Statistik. Mit Rückfrage, nur einmal pro Monat, und um Mitternacht am 1. passiert nichts doppelt. Die Einnahmen-Haken bleiben."],
   ["1.0.4", "🎉 <b>Offizielle Version 1.0.4:</b> Alles aus 4 Betas ist jetzt fest drin – danke fürs Testen! · ↩️ <b>„Fixkosten-Haken zurücksetzen“ macht einen frischen Monat:</b> auch Sonderpreise und „⏭️ Diesen Monat aussetzen“ fliegen raus · 🤫 Danach ist Ruhe: Posten, deren Tag schon vorbei war, melden diesen Monat kein „⚠️ Abbuchung fehlt?“ mehr · ⭐ <b>Stern-Knopf</b> in den Credits · 📦 Jede Version kommt als ZIP, so zählt GitHub die Downloads · 📥 <b>Download-Zahl</b> in den Credits (rund N Downloads, ohne Internet)"],
   ["1.0.4-beta.4", "📥 <b>Download-Zahl in den Credits:</b> Unter 🙏 Credits steht jetzt „rund N Downloads (Stand letztes Release)“. Die Zahl schreibt GitHub beim Release in eine kleine Datei, die mit in die ZIP kommt – die Karte liest sie nur bei dir zu Hause, es geht nichts ins Internet. Zwischen zwei Versionen bleibt die Zahl darum gleich."],

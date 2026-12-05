@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.5-beta.2";
+const FK_VERSION = "1.0.5-beta.3";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -47,6 +47,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.5-beta.3", "📜 <b>Ziehen scrollt am Rand mit:</b> Wenn du eine Zeile am Griff ⠿ nach ganz oben oder ganz unten ziehst, scrollt die Seite jetzt von selbst weiter – je näher am Rand, desto schneller. So kommst du auch bei langen Listen bis zum Ziel, ohne loszulassen. Das Umsortieren selbst bleibt genau so flüssig wie bisher."],
   ["1.0.5-beta.2", "🇬🇧 <b>Englische Anleitung komplett:</b> Die README auf Englisch ist jetzt genauso ausführlich wie die deutsche – mit allen Funktionen im Detail, Bedienung, Einstellungen, CSV, Monatswechsel, Karten-Optionen, Sensoren, mehreren Büchern und Fragen. · 🐶 <b>Wachhund für den Bauplan:</b> Einmal im Monat schaut GitHub (Dependabot), ob die Prüf- und Release-Werkzeuge veraltet sind, und schlägt ein Update vor. An der Karte selbst ändert sich nichts."],
   ["1.0.5-beta.1", "🗓️ <b>Neuen Monat starten:</b> Ab dem 20. heißt der Knopf unter „Bearbeiten“ → Fixkosten <b>„Neuen Monat starten“</b>. Drück ihn am Gehaltstag – dann rechnet die Karte schon mit dem nächsten Monat: Posten „nur im Dezember“ zählen sofort mit (auch in „Verfügbar“), der alte Monat kommt in die Statistik. Mit Rückfrage, nur einmal pro Monat, und um Mitternacht am 1. passiert nichts doppelt. Die Einnahmen-Haken bleiben."],
   ["1.0.4", "🎉 <b>Offizielle Version 1.0.4:</b> Alles aus 4 Betas ist jetzt fest drin – danke fürs Testen! · ↩️ <b>„Fixkosten-Haken zurücksetzen“ macht einen frischen Monat:</b> auch Sonderpreise und „⏭️ Diesen Monat aussetzen“ fliegen raus · 🤫 Danach ist Ruhe: Posten, deren Tag schon vorbei war, melden diesen Monat kein „⚠️ Abbuchung fehlt?“ mehr · ⭐ <b>Stern-Knopf</b> in den Credits · 📦 Jede Version kommt als ZIP, so zählt GitHub die Downloads · 📥 <b>Download-Zahl</b> in den Credits (rund N Downloads, ohne Internet)"],
@@ -1534,6 +1535,15 @@ class FixkostenCard extends HTMLElement {
   _quickSave(list, extra = {}) {
     this._send({ type: "settings", settings: { quick: list, ...extra } });
   }
+  // 📜 Nächster Vorfahre, der wirklich scrollt (auch über die Schatten-Grenze hinweg) – sonst die ganze Seite (wie bei der Einkaufsliste)
+  _dragScroller(el) {
+    for (let n = el; n; n = n.parentElement || n.getRootNode?.()?.host) {
+      if (n === document.body || n === document.documentElement) break;
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 1) return n;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
   _startDrag(grip, ev) {
     const row = grip.closest("[data-row]"), list = row?.parentElement;
     if (!row || !list) return;
@@ -1541,8 +1551,9 @@ class FixkostenCard extends HTMLElement {
     this._dragging = true;
     row.classList.add("drag");
     const before = [...list.children].map((x) => x.dataset.row || x.dataset.gid || "-").join();
-    const move = (e) => {
-      const y = e.clientY;
+    const sc = this._dragScroller(row), dg = { y: ev.clientY, raf: 0, on: true };
+    const place = () => { // Zeile live an die Stelle hängen, über der gerade der Finger ist – die anderen rücken sofort nach
+      const y = dg.y;
       const others = [...list.children].filter((x) => x !== row && (x.dataset.row || x.classList.contains("gsub")));
       let target = null;
       for (const o of others) { const r = o.getBoundingClientRect(); if (y < r.top + r.height / 2) { target = o; break; } }
@@ -1550,8 +1561,28 @@ class FixkostenCard extends HTMLElement {
       if (target) { if (target !== row.nextElementSibling) list.insertBefore(row, target); }
       else if (row !== list.lastElementChild) list.appendChild(row);
     };
+    const tick = () => { // 📜 Am oberen/unteren Rand scrollt die Seite von selbst mit – je näher am Rand, desto schneller
+      dg.raf = 0;
+      if (!dg.on) return;
+      const win = sc === document.scrollingElement || sc === document.documentElement;
+      const top = win ? 0 : sc.getBoundingClientRect().top, bot = win ? window.innerHeight : sc.getBoundingClientRect().bottom;
+      const edge = Math.min(90, (bot - top) / 5); // oben großzügig: dort sitzt oft die feste Kopfzeile von Home Assistant
+      const v = dg.y < top + edge ? -Math.ceil((top + edge - dg.y) / 4) : dg.y > bot - edge ? Math.ceil((dg.y - (bot - edge)) / 4) : 0;
+      if (v) {
+        const was = sc.scrollTop;
+        sc.scrollTop += Math.max(-18, Math.min(18, v));
+        if (sc.scrollTop !== was) place(); // Seite hat sich bewegt → Zeile wandert mit
+        dg.raf = requestAnimationFrame(tick);
+      }
+    };
+    const move = (e) => {
+      dg.y = e.clientY;
+      place();
+      if (!dg.raf) dg.raf = requestAnimationFrame(tick);
+    };
     const up = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      dg.on = false; cancelAnimationFrame(dg.raf);
       row.classList.remove("drag");
       this._dragging = false; this._dragEnd = Date.now();
       const after = [...list.children].map((x) => x.dataset.row || x.dataset.gid || "-").join();

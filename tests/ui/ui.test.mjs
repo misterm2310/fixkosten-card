@@ -218,6 +218,27 @@ await p.waitForTimeout(80);
 const tord = await p.evaluate(() => fake.applied.filter((o) => o.type === "order" && o.kind === "topf").pop());
 check("Ziehen am Griff sortiert Töpfe", tord && tord.ids.join() === "t3,t1,t2", JSON.stringify(tord));
 check("Ziehen öffnet nicht aus Versehen den Eintrag", await sr(`return !h.querySelector('form[data-a="save"]');`));
+// 📜 1.0.5-beta.3: Am Rand scrollt die Seite beim Ziehen von selbst mit (kleines Fenster, Topf ganz nach oben ziehen)
+await p.setViewportSize({ width: 560, height: 420 });
+await sr(`h.querySelector('[data-row="t2"]').scrollIntoView({ block: "end" });`);
+await p.evaluate(() => window.scrollBy(0, 60));
+const y0 = await p.evaluate(() => window.scrollY), g2 = await box('[data-row="t2"] [data-grip]');
+await p.mouse.move(g2.x, g2.y); await p.mouse.down(); await p.mouse.move(g2.x, 8, { steps: 6 });
+await p.waitForTimeout(120);
+await p.waitForTimeout(130);
+const ymid = await p.evaluate(() => window.scrollY);
+await p.mouse.move(g2.x, 210, { steps: 3 }); // zurück in die Mitte → Scrollen hört auf
+await p.waitForTimeout(150);
+const ystop = await p.evaluate(() => window.scrollY); await p.waitForTimeout(150);
+const ystop2 = await p.evaluate(() => window.scrollY);
+await p.mouse.move(g2.x, 8, { steps: 3 }); await p.waitForTimeout(900); await p.mouse.up();
+await p.waitForTimeout(80);
+check("Ziehen am oberen Rand scrollt die Seite mit", ymid < y0 - 20, `vorher ${y0}, nachher ${ymid}`);
+check("In der Mitte hört das Mitscrollen auf", ystop === ystop2, `${ystop} → ${ystop2}`);
+const tord2 = await p.evaluate(() => fake.applied.filter((o) => o.type === "order" && o.kind === "topf").pop());
+check("Nach dem Mitscrollen landet der Topf ganz oben", tord2 && tord2.ids[0] === "t2", JSON.stringify(tord2));
+check("Nach dem Loslassen scrollt nichts weiter", await p.evaluate(async () => { const a = window.scrollY; window.scrollBy(0, 30); const b = window.scrollY; await new Promise((r) => setTimeout(r, 200)); return window.scrollY === b && b !== a - 1; }));
+await p.setViewportSize({ width: 560, height: 1100 });
 await shot("3-bearbeiten.png");
 
 // 💵 Einnahmen abhaken

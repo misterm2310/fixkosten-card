@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.5-beta.3";
+const FK_VERSION = "1.0.5";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -47,6 +47,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.5", "🎉 <b>Offizielle Version 1.0.5:</b> Alles aus 3 Betas ist jetzt fest drin – danke fürs Testen! · 🗓️ <b>Neuen Monat starten:</b> Ab dem 20. startet der Fixkosten-Knopf schon den nächsten Monat (z. B. am Gehaltstag) – Posten nur für diesen Monat zählen sofort mit, der alte Monat kommt in die Statistik · 📜 <b>Ziehen scrollt am Rand mit:</b> Zeile am Griff ⠿ nach ganz oben oder unten ziehen – die Seite rollt von selbst hinterher · 🇬🇧 <b>Englische Anleitung komplett</b>, so ausführlich wie die deutsche"],
   ["1.0.5-beta.3", "📜 <b>Ziehen scrollt am Rand mit:</b> Wenn du eine Zeile am Griff ⠿ nach ganz oben oder ganz unten ziehst, scrollt die Seite jetzt von selbst weiter – je näher am Rand, desto schneller. So kommst du auch bei langen Listen bis zum Ziel, ohne loszulassen. Das Umsortieren selbst bleibt genau so flüssig wie bisher."],
   ["1.0.5-beta.2", "🇬🇧 <b>Englische Anleitung komplett:</b> Die README auf Englisch ist jetzt genauso ausführlich wie die deutsche – mit allen Funktionen im Detail, Bedienung, Einstellungen, CSV, Monatswechsel, Karten-Optionen, Sensoren, mehreren Büchern und Fragen. · 🐶 <b>Wachhund für den Bauplan:</b> Einmal im Monat schaut GitHub (Dependabot), ob die Prüf- und Release-Werkzeuge veraltet sind, und schlägt ein Update vor. An der Karte selbst ändert sich nichts."],
   ["1.0.5-beta.1", "🗓️ <b>Neuen Monat starten:</b> Ab dem 20. heißt der Knopf unter „Bearbeiten“ → Fixkosten <b>„Neuen Monat starten“</b>. Drück ihn am Gehaltstag – dann rechnet die Karte schon mit dem nächsten Monat: Posten „nur im Dezember“ zählen sofort mit (auch in „Verfügbar“), der alte Monat kommt in die Statistik. Mit Rückfrage, nur einmal pro Monat, und um Mitternacht am 1. passiert nichts doppelt. Die Einnahmen-Haken bleiben."],

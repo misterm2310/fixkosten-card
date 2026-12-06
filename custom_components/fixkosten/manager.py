@@ -99,6 +99,16 @@ def month_key(now: datetime) -> str:
     return f"{now.year:04d}-{now.month:02d}"
 
 
+def next_month_key(key: str) -> str:
+    """🗓️ „2026-11“ → „2026-12“, „2026-12“ → „2027-01“."""
+    y, m = int(key[:4]), int(key[5:7])
+    return f"{y + m // 12:04d}-{m % 12 + 1:02d}"
+
+
+MONTH_NAMES_DE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
+NEW_MONTH_FROM_DAY = 20  # 🗓️ ab diesem Tag startet „Neuen Monat starten“ schon den nächsten Monat (Gehaltstag, Marco)
+
+
 VIEW_KEYS = ("next", "ausgaben", "fixkosten", "einnahmen", "staende", "toepfe", "konten")  # 👁️ was man ausblenden kann
 
 
@@ -187,8 +197,21 @@ class FixkostenManager:
         """Neuer Monat? Dann Rückblick merken und (falls eingeschaltet) Haken zurücksetzen."""
         now_key = month_key(dt_util.now())
         old = self.data.get("month")
-        if not old or old == now_key:
-            return False
+        if not old or now_key <= old:
+            return False  # gleicher Monat – oder schon von Hand vorgezogen (🗓️ „Neuen Monat starten“): nichts doppelt
+        self._roll_month(now_key, by_hand=False)
+        if save:
+            self._changed()
+        return True
+
+    def month_ahead(self) -> bool:
+        """🗓️ Läuft schon der nächste Monat (von Hand vorgezogen, Kalender noch im alten)?"""
+        return str(self.data.get("month") or "") > month_key(dt_util.now())
+
+    def _roll_month(self, new_key: str, by_hand: bool) -> None:
+        """Alten Monat in den Rückblick legen und den neuen frisch anfangen.
+        by_hand = 🗓️ Knopf „Neuen Monat starten“: Fixkosten-Haken immer weg, Einnahmen-Haken bleiben (Gehalt ist ja schon da)."""
+        old = self.data.get("month")
         summary = self.summary()
         self.data["history"].append({
             "month": old,
@@ -199,19 +222,18 @@ class FixkostenManager:
             "available_end": summary["available"],
         })
         self.data["history"] = self.data["history"][-MAX_HISTORY:]
-        if self.data["settings"].get("reset_checks", True):
+        if by_hand:
+            self.data["paid"] = {}
+        elif self.data["settings"].get("reset_checks", True):
             self.data["paid"] = {}
             self.data["received"] = {}
         self.data["month_price"] = {}  # 💶 Sonderpreise gelten nur einen Monat – danach wieder der gespeicherte Preis
         self.data["skip"] = {}  # ⏭️ „Diesen Monat aussetzen“ gilt auch nur einen Monat
         self.data["reset_day"] = 0  # ↩️ neuer Monat = wieder alle Warnungen
-        self.data["month"] = now_key
+        self.data["month"] = new_key
         cutoff = (dt_util.utcnow() - timedelta(days=MAX_BOOKINGS_DAYS)).timestamp() * 1000
         self.data["bookings"] = [b for b in self.data["bookings"] if b.get("ts", 0) >= cutoff or not b.get("cleared")]
-        _LOGGER.info("Fixkosten: neuer Monat %s", now_key)
-        if save:
-            self._changed()
-        return True
+        _LOGGER.info("Fixkosten: neuer Monat %s%s", new_key, " (von Hand gestartet)" if by_hand else "")
 
     # ------------------------------------------------------------------ 📣 Melden
     @callback
@@ -254,7 +276,7 @@ class FixkostenManager:
     def summary(self) -> dict[str, Any]:
         """Alle Zahlen für Karte und Sensoren (Beträge immer positiv = Geld, das weggeht/reinkommt)."""
         d = self.data
-        today = dt_util.now().day
+        today = 0 if self.month_ahead() else dt_util.now().day  # 🗓️ vorgezogener Monat: noch nichts „jetzt fällig“
         groups = list(d["groups"])  # ⠿ Reihenfolge wie in der Liste (per Ziehen änderbar)
         paid = d["paid"]
 
@@ -340,8 +362,8 @@ class FixkostenManager:
 
         Entweder vergessen zu haken – oder die Bank hat wirklich nicht abgebucht. Am 31. im 30-Tage-Monat zählt der letzte Tag."""
         d = self.data
-        if d["settings"].get("late_on", True) is False:
-            return []
+        if d["settings"].get("late_on", True) is False or self.month_ahead():
+            return []  # 🗓️ im vorgezogenen Monat kann noch nichts fehlen
         now = dt_util.now()
         today = now.day if today is None else today
         nxt = (now.replace(day=28) + timedelta(days=4)).replace(day=1)
@@ -516,6 +538,8 @@ class FixkostenManager:
             return f"{'⏭️' if op.get('value', True) else '▶️'} „{self._name('posten', op.get('id'))}“ {'diesen Monat ausgesetzt' if op.get('value', True) else 'wird diesen Monat doch abgebucht'}"
         if t == "reset_checks":
             scope = op.get("scope")
+            if op.get("new_month"):
+                return f"🗓️ Neuen Monat {MONTH_NAMES_DE[int(next_month_key(self.data['month'] or month_key(dt_util.now()))[5:7]) - 1]} gestartet (Fixkosten-Haken, Sonderpreise und Aussetzen zurückgesetzt)"
             return "↩️ Fixkosten-Haken, Sonderpreise und Aussetzen zurückgesetzt" if scope == "paid" else "↩️ Einnahmen-Haken zurückgesetzt" if scope == "received" else "↩️ Alle Haken, Sonderpreise und Aussetzen zurückgesetzt"
         if t == "konto" and "balance" in op:
             return f"🏦 Kontostand {self._eur(parse_money(op['balance']))}"
@@ -637,13 +661,21 @@ class FixkostenManager:
                 d["skip"].pop(item["id"], None)
         elif t == "reset_checks":  # ↩️ scope „paid“ = nur Fixkosten, „received“ = nur Einnahmen, ohne = beides
             scope = op.get("scope")
-            if scope != "received":
-                d["paid"] = {}
-                d["month_price"] = {}  # 💶 wie am Monatsanfang: Sonderpreise weg, wieder der gespeicherte Preis (Marco)
-                d["skip"] = {}  # ⏭️ „Diesen Monat aussetzen“ auch weg
-                d["reset_day"] = dt_util.now().day  # ↩️ ab heute frisch: Posten bis heute warnen diesen Monat nicht mehr
-            if scope != "paid":
-                d["received"] = {}
+            if op.get("new_month"):  # 🗓️ „Neuen Monat starten“ (Gehaltstag): ab dem 20., nur einmal pro Monat
+                now = dt_util.now()
+                if self.month_ahead():
+                    raise HomeAssistantError("Der nächste Monat läuft schon – einmal pro Monat reicht")
+                if now.day < NEW_MONTH_FROM_DAY:
+                    raise HomeAssistantError(f"Neuen Monat starten geht erst ab dem {NEW_MONTH_FROM_DAY}.")
+                self._roll_month(next_month_key(d["month"] or month_key(now)), by_hand=True)
+            else:
+                if scope != "received":
+                    d["paid"] = {}
+                    d["month_price"] = {}  # 💶 wie am Monatsanfang: Sonderpreise weg, wieder der gespeicherte Preis (Marco)
+                    d["skip"] = {}  # ⏭️ „Diesen Monat aussetzen“ auch weg
+                    d["reset_day"] = 0 if self.month_ahead() else dt_util.now().day  # ↩️ ab heute frisch: Posten bis heute warnen diesen Monat nicht mehr
+                if scope != "paid":
+                    d["received"] = {}
         elif t == "konto":
             if "balance" in op:
                 d["konto"]["balance"] = parse_money(op["balance"])
@@ -654,8 +686,9 @@ class FixkostenManager:
                 raise HomeAssistantError("Betrag fehlt")
             name = str(op.get("name") or "Ausgabe").strip()[:60]
             when = dt_util.as_local(dt_util.utc_from_timestamp(ts / 1000))
+            bmonth = max(month_key(when), str(d["month"] or ""))  # 🗓️ nach „Neuen Monat starten“ zählt sie schon zum neuen Monat
             d["bookings"].append({"id": str(op.get("op_id") or new_id()), "name": name, "amount": amount,
-                                  "ts": ts, "month": month_key(when), "by": user, "cleared": False})
+                                  "ts": ts, "month": bmonth, "by": user, "cleared": False})
         elif t == "booking_clear":  # ✅ ist jetzt auf dem Konto abgebucht
             for b in d["bookings"]:
                 if b["id"] == op["id"]:

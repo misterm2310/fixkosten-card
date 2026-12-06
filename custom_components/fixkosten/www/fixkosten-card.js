@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.4";
+const FK_VERSION = "1.0.5";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -47,6 +47,10 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.5", "🎉 <b>Offizielle Version 1.0.5:</b> Alles aus 3 Betas ist jetzt fest drin – danke fürs Testen! · 🗓️ <b>Neuen Monat starten:</b> Ab dem 20. startet der Fixkosten-Knopf schon den nächsten Monat (z. B. am Gehaltstag) – Posten nur für diesen Monat zählen sofort mit, der alte Monat kommt in die Statistik · 📜 <b>Ziehen scrollt am Rand mit:</b> Zeile am Griff ⠿ nach ganz oben oder unten ziehen – die Seite rollt von selbst hinterher · 🇬🇧 <b>Englische Anleitung komplett</b>, so ausführlich wie die deutsche"],
+  ["1.0.5-beta.3", "📜 <b>Ziehen scrollt am Rand mit:</b> Wenn du eine Zeile am Griff ⠿ nach ganz oben oder ganz unten ziehst, scrollt die Seite jetzt von selbst weiter – je näher am Rand, desto schneller. So kommst du auch bei langen Listen bis zum Ziel, ohne loszulassen. Das Umsortieren selbst bleibt genau so flüssig wie bisher."],
+  ["1.0.5-beta.2", "🇬🇧 <b>Englische Anleitung komplett:</b> Die README auf Englisch ist jetzt genauso ausführlich wie die deutsche – mit allen Funktionen im Detail, Bedienung, Einstellungen, CSV, Monatswechsel, Karten-Optionen, Sensoren, mehreren Büchern und Fragen. · 🐶 <b>Wachhund für den Bauplan:</b> Einmal im Monat schaut GitHub (Dependabot), ob die Prüf- und Release-Werkzeuge veraltet sind, und schlägt ein Update vor. An der Karte selbst ändert sich nichts."],
+  ["1.0.5-beta.1", "🗓️ <b>Neuen Monat starten:</b> Ab dem 20. heißt der Knopf unter „Bearbeiten“ → Fixkosten <b>„Neuen Monat starten“</b>. Drück ihn am Gehaltstag – dann rechnet die Karte schon mit dem nächsten Monat: Posten „nur im Dezember“ zählen sofort mit (auch in „Verfügbar“), der alte Monat kommt in die Statistik. Mit Rückfrage, nur einmal pro Monat, und um Mitternacht am 1. passiert nichts doppelt. Die Einnahmen-Haken bleiben."],
   ["1.0.4", "🎉 <b>Offizielle Version 1.0.4:</b> Alles aus 4 Betas ist jetzt fest drin – danke fürs Testen! · ↩️ <b>„Fixkosten-Haken zurücksetzen“ macht einen frischen Monat:</b> auch Sonderpreise und „⏭️ Diesen Monat aussetzen“ fliegen raus · 🤫 Danach ist Ruhe: Posten, deren Tag schon vorbei war, melden diesen Monat kein „⚠️ Abbuchung fehlt?“ mehr · ⭐ <b>Stern-Knopf</b> in den Credits · 📦 Jede Version kommt als ZIP, so zählt GitHub die Downloads · 📥 <b>Download-Zahl</b> in den Credits (rund N Downloads, ohne Internet)"],
   ["1.0.4-beta.4", "📥 <b>Download-Zahl in den Credits:</b> Unter 🙏 Credits steht jetzt „rund N Downloads (Stand letztes Release)“. Die Zahl schreibt GitHub beim Release in eine kleine Datei, die mit in die ZIP kommt – die Karte liest sie nur bei dir zu Hause, es geht nichts ins Internet. Zwischen zwei Versionen bleibt die Zahl darum gleich."],
   ["1.0.4-beta.3", "🤫 <b>Nach „Fixkosten-Haken zurücksetzen“ ist Ruhe:</b> Posten, deren Tag schon vor dem Zurücksetzen war, melden diesen Monat kein „⚠️ Abbuchung fehlt?“ mehr – kein roter Hinweis oben, kein roter Rahmen, auch nicht im Sensor. Ab dem 1. warnt wieder alles wie gewohnt. Die Abfrage vor dem Zurücksetzen sagt es dazu."],
@@ -487,6 +491,13 @@ function countsThisMonth(d, it) {
   const m = it.months || [];
   return !m.length || m.includes(Number(String(d.month || monthKey()).slice(5, 7)));
 }
+// 🗓️ „Neuen Monat starten“ (Gehaltstag): ab dem 20. darf man den nächsten Monat schon von Hand anfangen – einmal pro Monat
+const FK_NEW_MONTH_DAY = 20;
+const MONTHS_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const MONTHS_LONG_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const fkNextMonth = (key) => { const [y, m] = String(key || monthKey()).split("-").map(Number); return `${y + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`; };
+const fkMonthName = (key) => (FK_LANG === "en" ? MONTHS_LONG_EN : MONTHS_LONG)[Number(String(key).slice(5, 7)) - 1] || "";
+const fkAhead = (d, now = new Date()) => String(d.month || "") > monthKey(now); // 🗓️ nächster Monat läuft schon (von Hand vorgezogen)
 // 💶 Betrag eines Postens in diesem Monat: Sonderpreis (nur dieser Monat) oder der gespeicherte
 function pamt(d, p) { const v = d.month_price?.[p.id]; return v == null ? p.amount : v; }
 // ⚠️ „Abbuchung fehlt?“ (genau wie late_items in manager.py): fester Tag + 5 Tage vorbei und noch kein Haken.
@@ -500,14 +511,14 @@ function lateBookings(d, now = Date.now()) {
     .map((b) => ({ id: b.id, name: b.name, amount: b.amount, days: Math.floor((now - b.ts) / 86400000) }));
 }
 function lateItems(d, now = new Date()) {
-  if (d.settings?.late_on === false) return [];
+  if (d.settings?.late_on === false || fkAhead(d, now)) return []; // 🗓️ im vorgezogenen Monat kann noch nichts fehlen
   const today = now.getDate(), last = fkLastDay(now);
   const rd = d.month === monthKey(now) ? Number(d.reset_day) || 0 : 0; // ↩️ von Hand zurückgesetzt: Tage bis dahin warnen diesen Monat nicht (Marco)
   return d.posten.filter((p) => p.day && countsThisMonth(d, p) && !d.paid?.[p.id]?.paid && Math.min(Number(p.day), last) > rd && today >= Math.min(Number(p.day), last) + FK_LATE_DAYS)
     .map((p) => ({ id: p.id, name: p.name, day: Number(p.day), amount: pamt(d, p), group: p.group }));
 }
 function summary(d) {
-  const today = new Date().getDate();
+  const today = fkAhead(d) ? 0 : new Date().getDate(); // 🗓️ vorgezogener Monat: noch nichts „jetzt fällig“
   const groups = [...(d.groups || [])]; // ⠿ Reihenfolge wie in der Liste
   const paid = d.paid || {};
   let fixTotal = 0, fixOpen = 0, next = null;
@@ -567,12 +578,15 @@ function applyLocal(d, op) {
   } else if (t === "received") {
     d.received = d.received || {};
     if (!op.month || op.month === d.month) d.received[op.id] = { paid: !!op.value, ts: op.ts };
-  } else if (t === "reset_checks") { if (op.scope !== "received") { d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = new Date().getDate(); } if (op.scope !== "paid") d.received = {}; } // ↩️ scope: nur Fixkosten (mit Sonderpreisen + Aussetzen) / nur Einnahmen
+  } else if (t === "reset_checks" && op.new_month) { // 🗓️ Neuen Monat starten (Rückblick rechnet Home Assistant)
+    if (fkAhead(d)) return;
+    d.month = fkNextMonth(d.month); d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = 0;
+  } else if (t === "reset_checks") { if (op.scope !== "received") { d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = fkAhead(d) ? 0 : new Date().getDate(); } if (op.scope !== "paid") d.received = {}; } // ↩️ scope: nur Fixkosten (mit Sonderpreisen + Aussetzen) / nur Einnahmen
   else if (t === "konto") {
     if ("balance" in op) { d.konto.balance = parseMoney(op.balance); d.konto.updated = op.ts; }
   } else if (t === "booking_add") {
     if (d.bookings.some((b) => b.id === op.op_id)) return; // schon bei HA angekommen
-    d.bookings.push({ id: op.op_id, name: op.name, amount: parseMoney(op.amount), ts: op.ts, month: monthKey(new Date(op.ts)), cleared: false, waiting: true });
+    d.bookings.push({ id: op.op_id, name: op.name, amount: parseMoney(op.amount), ts: op.ts, month: [monthKey(new Date(op.ts)), String(d.month || "")].sort().pop(), cleared: false, waiting: true }); // 🗓️ nach „Neuen Monat starten“ schon im neuen Monat
   } else if (t === "booking_clear") { const b = d.bookings.find((x) => x.id === op.id); if (b) b.cleared = !!op.value; }
   else if (t === "booking_edit") { const b = d.bookings.find((x) => x.id === op.id); if (b) { if ("name" in op) b.name = op.name; if ("amount" in op) b.amount = parseMoney(op.amount); } }
   else if (t === "topf_move") { // 🔀 Umbuchen von Topf zu Topf
@@ -1457,7 +1471,7 @@ class FixkostenCard extends HTMLElement {
         + groups.map((g) => `<div class="gsub" data-gid="${esc(g.id)}">${esc(g.name)}</div>` + d.posten.filter((p) => p.group === g.id).map((p) => row("posten", p, ptext, true)).join("")).join("")
         + (loose.length ? `<div class="gsub">ohne Gruppe</div>` + loose.map((p) => row("posten", p, ptext, true)).join("") : "") + `</div>` : `<div class="empty">Noch leer.</div>`);
       h += `<div class="gsub">🗂️ Gruppen</div>` + form("gruppe") + list("gruppe", groups, (g) => [`ab dem ${g.start_day}.`]);
-      h += resetBtn("paid", "Fixkosten-Haken zurücksetzen");
+      h += this._monthBtn(d) || resetBtn("paid", "Fixkosten-Haken zurücksetzen");
     }
     h += head("einnahme", "cash-plus", "var(--fk-green)", "Einnahmen (Info)", String(d.einnahmen.length), "<b>↩️ Haken zurücksetzen</b> nimmt alle Einnahmen-Haken („ist auf dem Konto“) dieses Monats weg – die Fixkosten bleiben, wie sie sind.");
     if (isOpen("einnahme")) h += form("einnahme") + list("einnahme", d.einnahmen, (e) => [e.date]) + resetBtn("received", "Einnahmen-Haken zurücksetzen");
@@ -1522,6 +1536,15 @@ class FixkostenCard extends HTMLElement {
   _quickSave(list, extra = {}) {
     this._send({ type: "settings", settings: { quick: list, ...extra } });
   }
+  // 📜 Nächster Vorfahre, der wirklich scrollt (auch über die Schatten-Grenze hinweg) – sonst die ganze Seite (wie bei der Einkaufsliste)
+  _dragScroller(el) {
+    for (let n = el; n; n = n.parentElement || n.getRootNode?.()?.host) {
+      if (n === document.body || n === document.documentElement) break;
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 1) return n;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
   _startDrag(grip, ev) {
     const row = grip.closest("[data-row]"), list = row?.parentElement;
     if (!row || !list) return;
@@ -1529,8 +1552,9 @@ class FixkostenCard extends HTMLElement {
     this._dragging = true;
     row.classList.add("drag");
     const before = [...list.children].map((x) => x.dataset.row || x.dataset.gid || "-").join();
-    const move = (e) => {
-      const y = e.clientY;
+    const sc = this._dragScroller(row), dg = { y: ev.clientY, raf: 0, on: true };
+    const place = () => { // Zeile live an die Stelle hängen, über der gerade der Finger ist – die anderen rücken sofort nach
+      const y = dg.y;
       const others = [...list.children].filter((x) => x !== row && (x.dataset.row || x.classList.contains("gsub")));
       let target = null;
       for (const o of others) { const r = o.getBoundingClientRect(); if (y < r.top + r.height / 2) { target = o; break; } }
@@ -1538,8 +1562,28 @@ class FixkostenCard extends HTMLElement {
       if (target) { if (target !== row.nextElementSibling) list.insertBefore(row, target); }
       else if (row !== list.lastElementChild) list.appendChild(row);
     };
+    const tick = () => { // 📜 Am oberen/unteren Rand scrollt die Seite von selbst mit – je näher am Rand, desto schneller
+      dg.raf = 0;
+      if (!dg.on) return;
+      const win = sc === document.scrollingElement || sc === document.documentElement;
+      const top = win ? 0 : sc.getBoundingClientRect().top, bot = win ? window.innerHeight : sc.getBoundingClientRect().bottom;
+      const edge = Math.min(90, (bot - top) / 5); // oben großzügig: dort sitzt oft die feste Kopfzeile von Home Assistant
+      const v = dg.y < top + edge ? -Math.ceil((top + edge - dg.y) / 4) : dg.y > bot - edge ? Math.ceil((dg.y - (bot - edge)) / 4) : 0;
+      if (v) {
+        const was = sc.scrollTop;
+        sc.scrollTop += Math.max(-18, Math.min(18, v));
+        if (sc.scrollTop !== was) place(); // Seite hat sich bewegt → Zeile wandert mit
+        dg.raf = requestAnimationFrame(tick);
+      }
+    };
+    const move = (e) => {
+      dg.y = e.clientY;
+      place();
+      if (!dg.raf) dg.raf = requestAnimationFrame(tick);
+    };
     const up = () => {
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      dg.on = false; cancelAnimationFrame(dg.raf);
       row.classList.remove("drag");
       this._dragging = false; this._dragEnd = Date.now();
       const after = [...list.children].map((x) => x.dataset.row || x.dataset.gid || "-").join();
@@ -1661,6 +1705,14 @@ class FixkostenCard extends HTMLElement {
     for (let n = today; n <= last; n++) { v -= due[n] || 0; fut.push([n, fkR2(v)]); }
     const low = fut.reduce((a, x) => (x[1] < a[1] ? x : a), fut[0]);
     return { past, fut, low, last, today };
+  }
+  // 🗓️ Knopf unter Bearbeiten → Fixkosten: ab dem 20. „Neuen Monat starten“ (z. B. am Gehaltstag), sonst der normale Haken-Knopf ("" = normaler Knopf)
+  _monthBtn(d) {
+    const en = FK_LANG === "en";
+    if (fkAhead(d)) return `<div class="btnrow"><button class="btn" data-a="resetpart" data-v="paid">${ic("undo-variant")}${en ? "Reset fixed-cost ticks" : "Fixkosten-Haken zurücksetzen"}</button></div><p class="small" translate="no">🗓️ ${en ? `<b>${esc(fkMonthName(d.month))}</b> is already running (started by hand). At midnight on the 1st nothing happens twice.` : `<b>${esc(fkMonthName(d.month))}</b> läuft schon (von Hand gestartet). Um Mitternacht am 1. passiert nichts doppelt.`}</p>`;
+    if (new Date().getDate() < FK_NEW_MONTH_DAY) return "";
+    const nm = esc(fkMonthName(fkNextMonth(d.month)));
+    return `<div class="btnrow"><button class="btn" data-a="newmonth" translate="no">${ic("calendar-month-outline")}${en ? `Start new month (${nm})` : `Neuen Monat starten (${nm})`}</button></div><p class="small" translate="no">🗓️ ${en ? `From the ${FK_NEW_MONTH_DAY}th: starts <b>${nm}</b> right now (e.g. on payday). Posts for ${nm} count straight away, the old month goes to the statistics.` : `Ab dem ${FK_NEW_MONTH_DAY}.: startet <b>${nm}</b> schon jetzt (z. B. am Gehaltstag). Posten für ${nm} zählen sofort mit, der alte Monat kommt in die Statistik.`}</p>`;
   }
   _curveHtml(d, L, head, help) {
     if (d.month !== monthKey()) return ""; // nur für den laufenden Monat
@@ -1922,7 +1974,7 @@ class FixkostenCard extends HTMLElement {
     for (const b of d.bookings.filter((x) => !x.cleared && now - (x.ts || now) > 30 * day)) out.push({ t: `Ausgabe „${b.name}“ ist seit über 30 Tagen nicht abgebucht`, fix: "Längst auf dem Konto? Den Kreis vorne antippen. Sonst löschen." });
     for (const t of d.toepfe.filter((x) => x.amount < 0)) out.push({ t: `Topf „${t.name}“ steht im Minus`, fix: "Topf antippen und den richtigen Stand setzen." });
     for (const k of d.konten.filter((x) => x.iban && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(String(x.iban).replace(/\s/g, "")))) out.push({ t: `IBAN von „${k.name}“ sieht komisch aus`, fix: "Unter „Bearbeiten“ → Meine Konten nachsehen." });
-    if (d.month && d.month !== monthKey()) out.push({ t: "Der Monat wurde noch nicht umgestellt", fix: "Passiert normalerweise um Mitternacht von selbst. Läuft Home Assistant?" });
+    if (d.month && d.month < monthKey()) out.push({ t: "Der Monat wurde noch nicht umgestellt", fix: "Passiert normalerweise um Mitternacht von selbst. Läuft Home Assistant?" });
     if (d.settings.warn_enabled !== false && !(d.settings.warn_below > 0)) out.push({ t: `Warngrenze ist ${money(0)}`, fix: "⚙️ → Rechnen & Warnung: Grenze eintragen oder die Warnung ausschalten." });
     return out;
   }
@@ -2088,6 +2140,11 @@ class FixkostenCard extends HTMLElement {
     }
     else if (a === "sdir") { this._standDir = el.dataset.v === "get" ? "get" : "pay"; redraw(); setTimeout(() => this.shadowRoot.querySelector('form[data-a="standadd"] input[name="name"]')?.focus(), 30); }
     else if (a === "potamt") { this._potEdit = id; this._open = null; redraw(); setTimeout(() => { const i = this.shadowRoot.querySelector("form.potinline input"); i?.focus(); i?.select?.(); }, 30); } // ✏️ Topf-Zahl direkt ändern
+    else if (a === "newmonth") { // 🗓️ Neuen Monat starten – mit Rückfrage, nur einmal pro Monat
+      const d = this._data; if (!d || fkAhead(d) || new Date().getDate() < FK_NEW_MONTH_DAY) return;
+      const nm = fkMonthName(fkNextMonth(d.month)), om = fkMonthName(d.month);
+      if (confirm(FK_LANG === "en" ? `Start ${nm} now? ${om} will be closed and saved to the statistics.\n\nAll fixed-cost ticks, one-off prices and “skip this month” are removed. Income ticks stay.\n\nThis works only once a month – at midnight on the 1st nothing happens twice.` : `${nm} jetzt starten? ${om} wird abgeschlossen und kommt in die Statistik.\n\nAlle Fixkosten-Haken, Sonderpreise und „Diesen Monat aussetzen“ gehen weg. Die Einnahmen-Haken bleiben.\n\nDas geht nur einmal pro Monat – um Mitternacht am 1. passiert dann nichts doppelt.`)) this._send({ type: "reset_checks", scope: "paid", new_month: true });
+    }
     else if (a === "resetpart") { const paid = el.dataset.v === "paid"; if (fkConfirm(paid ? "Alle Fixkosten-Haken dieses Monats entfernen?\n\nAuch alle Sonderpreise („nur diesen Monat“) und „Diesen Monat aussetzen“ gehen weg – danach gilt wieder der gespeicherte Preis.\n\nBis Monatsende kommt für Posten bis heute kein „Abbuchung fehlt?“ mehr." : "Alle Einnahmen-Haken dieses Monats entfernen?")) this._send({ type: "reset_checks", scope: paid ? "paid" : "received" }); } // ↩️ nur dieser Abschnitt
     else if (a === "lateopen") { if (el.dataset.v) this._openSec.add("g:" + el.dataset.v); else this._openSec.delete("ausgaben_zu"); redraw(); setTimeout(() => this.shadowRoot.querySelector(".item.late")?.scrollIntoView({ block: "center", behavior: "smooth" }), 40); } // ⚠️ Gruppe aufklappen
     else if (a === "setlate") this._send({ type: "settings", settings: { late_on: el.checked } });

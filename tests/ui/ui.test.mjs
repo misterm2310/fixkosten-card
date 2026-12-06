@@ -218,6 +218,27 @@ await p.waitForTimeout(80);
 const tord = await p.evaluate(() => fake.applied.filter((o) => o.type === "order" && o.kind === "topf").pop());
 check("Ziehen am Griff sortiert Töpfe", tord && tord.ids.join() === "t3,t1,t2", JSON.stringify(tord));
 check("Ziehen öffnet nicht aus Versehen den Eintrag", await sr(`return !h.querySelector('form[data-a="save"]');`));
+// 📜 1.0.5-beta.3: Am Rand scrollt die Seite beim Ziehen von selbst mit (kleines Fenster, Topf ganz nach oben ziehen)
+await p.setViewportSize({ width: 560, height: 420 });
+await sr(`h.querySelector('[data-row="t2"]').scrollIntoView({ block: "end" });`);
+await p.evaluate(() => window.scrollBy(0, 60));
+const y0 = await p.evaluate(() => window.scrollY), g2 = await box('[data-row="t2"] [data-grip]');
+await p.mouse.move(g2.x, g2.y); await p.mouse.down(); await p.mouse.move(g2.x, 8, { steps: 6 });
+await p.waitForTimeout(120);
+await p.waitForTimeout(130);
+const ymid = await p.evaluate(() => window.scrollY);
+await p.mouse.move(g2.x, 210, { steps: 3 }); // zurück in die Mitte → Scrollen hört auf
+await p.waitForTimeout(150);
+const ystop = await p.evaluate(() => window.scrollY); await p.waitForTimeout(150);
+const ystop2 = await p.evaluate(() => window.scrollY);
+await p.mouse.move(g2.x, 8, { steps: 3 }); await p.waitForTimeout(900); await p.mouse.up();
+await p.waitForTimeout(80);
+check("Ziehen am oberen Rand scrollt die Seite mit", ymid < y0 - 20, `vorher ${y0}, nachher ${ymid}`);
+check("In der Mitte hört das Mitscrollen auf", ystop === ystop2, `${ystop} → ${ystop2}`);
+const tord2 = await p.evaluate(() => fake.applied.filter((o) => o.type === "order" && o.kind === "topf").pop());
+check("Nach dem Mitscrollen landet der Topf ganz oben", tord2 && tord2.ids[0] === "t2", JSON.stringify(tord2));
+check("Nach dem Loslassen scrollt nichts weiter", await p.evaluate(async () => { const a = window.scrollY; window.scrollBy(0, 30); const b = window.scrollY; await new Promise((r) => setTimeout(r, 200)); return window.scrollY === b && b !== a - 1; }));
+await p.setViewportSize({ width: 560, height: 1100 });
 await shot("3-bearbeiten.png");
 
 // 💵 Einnahmen abhaken
@@ -775,10 +796,14 @@ if (new Date().getDate() >= 6) {
   await shot("28-bearbeiten-zu.png");
   await sr(`h.querySelector('[data-v="e:posten"]').click();`);
   await p.waitForTimeout(60);
-  check("Bearbeiten: Fixkosten aufgeklappt mit Gruppen-Liste und Haken-Knopf", await sr(`return h.querySelectorAll('[data-grip="gruppe"]').length === 2 && !!h.querySelector('[data-a="resetpart"][data-v="paid"]');`));
+  check("Bearbeiten: Fixkosten aufgeklappt mit Gruppen-Liste und Haken-Knopf", await sr(`return h.querySelectorAll('[data-grip="gruppe"]').length === 2 && !!(h.querySelector('[data-a="resetpart"][data-v="paid"]') || h.querySelector('[data-a="newmonth"]'));`));
   await shot("29-bearbeiten-fixkosten.png");
   const dlg = (dl) => dl.accept(); p.on("dialog", dlg);
   await p.evaluate(() => { window._lastConfirm = ""; window.confirm = (t) => { window._lastConfirm = t; return true; }; });
+  // 🗓️ ab dem 20. steht dort „Neuen Monat starten“ – für den normalen Haken-Knopf kurz so tun, als liefe der nächste Monat schon
+  const late20 = new Date().getDate() >= 20, curMonth = await p.evaluate(() => fake.data.month);
+  const nextMonth = await p.evaluate(() => { const [y, m] = fake.data.month.split("-").map(Number); return `${y + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`; });
+  if (late20) { await p.evaluate((nm) => { fake.data.month = nm; cb(JSON.parse(JSON.stringify(fake.data))); }, nextMonth); await p.waitForTimeout(80); }
   await p.evaluate(() => { const id = fake.data.posten[0].id; fake.data.month_price = { [id]: 1 }; fake.data.skip = { [id]: Date.now() }; });
   await sr(`h.querySelector('[data-a="resetpart"][data-v="paid"]').click();`);
   await p.waitForTimeout(150);
@@ -789,8 +814,31 @@ if (new Date().getDate() >= 6) {
   await p.waitForTimeout(60);
   await sr(`h.querySelector('[data-a="resetpart"][data-v="received"]').click();`);
   await p.waitForTimeout(150);
-  p.off("dialog", dlg);
   check("Haken zurücksetzen: Fixkosten und Einnahmen getrennt", await p.evaluate(() => { const r = fake.applied.filter((o) => o.type === "reset_checks").map((o) => o.scope); return r.includes("paid") && r.includes("received"); }));
+  // 🗓️ 1.0.5-beta.1: „Neuen Monat starten“ (ab dem 20.): Rückfrage, nächster Monat zählt sofort, nur einmal pro Monat
+  await p.evaluate((cm) => { fake.data.month = cm; fake.data.posten.push({ id: "pSil", name: "Silvester-Böller", amount: 31, day: 31, months: [Number(cm.slice(5, 7)) % 12 + 1], group: fake.data.groups[0].id, pay: "keine", active: true }); cb(JSON.parse(JSON.stringify(fake.data))); const c = document.querySelector('#c1'); c._view = "edit"; c._openSec.clear(); c._openSec.add("e:posten"); c._open = null; c._force = true; c._render(); }, curMonth);
+  await p.waitForTimeout(80);
+  if (late20) {
+    check("Neuer Monat: Knopf heißt „Neuen Monat starten (…)“, kein normaler Haken-Knopf", await sr(`const b = h.querySelector('[data-a="newmonth"]'); return !!b && /Neuen Monat starten [(]/.test(b.textContent) && !h.querySelector('[data-a="resetpart"][data-v="paid"]');`));
+    await shot("40-neuen-monat-knopf.png");
+    await p.evaluate(() => { window.confirm = (t) => { window._lastConfirm = t; return false; }; });
+    await sr(`h.querySelector('[data-a="newmonth"]').click();`);
+    await p.waitForTimeout(100);
+    check("Neuer Monat: Abbrechen bei der Rückfrage ändert nichts", await p.evaluate((cm) => fake.data.month === cm && /jetzt starten/.test(window._lastConfirm) && !fake.applied.some((o) => o.new_month), curMonth));
+    await p.evaluate(() => { window.confirm = (t) => { window._lastConfirm = t; return true; }; });
+    await sr(`h.querySelector('[data-a="newmonth"]').click();`);
+    await p.waitForTimeout(200);
+    check("Neuer Monat: gestartet, Dezember-Posten zählt mit", await p.evaluate((nm) => fake.data.month === nm && fake.applied.some((o) => o.type === "reset_checks" && o.new_month), nextMonth));
+    check("Neuer Monat: danach normaler Knopf + „läuft schon“, kein zweites Mal", await sr(`return !h.querySelector('[data-a="newmonth"]') && !!h.querySelector('[data-a="resetpart"][data-v="paid"]') && /läuft schon/.test(h.textContent);`));
+    await shot("41-neuer-monat-laeuft.png");
+    await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._openSec.clear(); c._openSec.add("g:" + fake.data.groups[0].id); c._open = null; c._force = true; c._render(); });
+    await p.waitForTimeout(60);
+    check("Neuer Monat: Posten für den neuen Monat steht in der Übersicht, keine „Abbuchung fehlt?“", await sr(`return /Silvester-Böller/.test(h.textContent) && !h.querySelector('.tag.late');`));
+    await shot("42-uebersicht-neuer-monat.png");
+  } else check("Neuer Monat: vor dem 20. bleibt der normale Haken-Knopf", await sr(`return !h.querySelector('[data-a="newmonth"]') && !!h.querySelector('[data-a="resetpart"][data-v="paid"]');`));
+  await p.evaluate((cm) => { fake.data.month = cm; fake.data.posten = fake.data.posten.filter((x) => x.id !== "pSil"); cb(JSON.parse(JSON.stringify(fake.data))); }, curMonth);
+  await p.waitForTimeout(80);
+  p.off("dialog", dlg);
   await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._openSec.clear(); c._open = null; c._force = true; c._render(); });
 }
 

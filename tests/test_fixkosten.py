@@ -143,6 +143,44 @@ async def test_month_rollover(hass, setup, freezer):
     assert m.data["paid"]
 
 
+async def test_new_month_by_hand(hass, setup, freezer):
+    """🗓️ „Neuen Monat starten“: ab dem 20. Dezember vorziehen, nur einmal, um Mitternacht nichts doppelt."""
+    m = mgr(hass)
+    m.import_csv(CSV)
+    m.apply([{"type": "posten_save", "item": {"name": "Silvester", "amount": 50, "day": 31, "months": [12]}}])
+    before = m.summary()["fix_total"]
+    # vor dem 20. geht es nicht
+    res = m.apply([{"type": "reset_checks", "scope": "paid", "new_month": True}])
+    assert not res[0]["ok"] and m.data["month"] == "2026-11"
+    freezer.move_to(datetime(2026, 11, 27, 9, 0, tzinfo=dt_util.get_time_zone(TZ)))
+    m.apply([{"type": "paid", "id": "Miete"}, {"type": "einnahme_save", "item": {"name": "Gehalt", "amount": 2000}}])
+    m.apply([{"type": "received", "id": "Gehalt", "value": True}])
+    res = m.apply([{"type": "reset_checks", "scope": "paid", "new_month": True}])
+    assert res[0]["ok"]
+    assert m.data["month"] == "2026-12"
+    assert m.data["history"][-1]["month"] == "2026-11" and m.data["history"][-1]["fix_paid"] == 800
+    assert m.data["paid"] == {} and m.data["received"]  # Einnahmen-Haken bleiben
+    assert m.summary()["fix_total"] == before + 50  # Dezember-Posten zählt sofort
+    assert m.late_items() == []  # im vorgezogenen Monat fehlt noch nichts
+    m.apply([{"type": "booking_add", "name": "Tanken", "amount": 40}])
+    assert m.data["bookings"][-1]["month"] == "2026-12"
+    # nur einmal pro Monat
+    res = m.apply([{"type": "reset_checks", "scope": "paid", "new_month": True}])
+    assert not res[0]["ok"] and m.data["month"] == "2026-12"
+    # Neustart/Mitternacht im November rollt nicht zurück
+    assert m._check_month() is False and m.data["month"] == "2026-12"
+    m.apply([{"type": "paid", "id": "Miete"}])
+    hist = len(m.data["history"])
+    freezer.move_to(datetime(2026, 12, 1, 0, 0, 10, tzinfo=dt_util.get_time_zone(TZ)))
+    m._on_midnight(dt_util.now())
+    assert m.data["month"] == "2026-12" and len(m.data["history"]) == hist
+    assert m.data["paid"]  # Haken vom Gehaltstag bleiben stehen
+    # Jahreswechsel
+    freezer.move_to(datetime(2026, 12, 28, 9, 0, tzinfo=dt_util.get_time_zone(TZ)))
+    assert m.apply([{"type": "reset_checks", "scope": "paid", "new_month": True}])[0]["ok"]
+    assert m.data["month"] == "2027-01"
+
+
 async def test_months_filter_and_groups(hass, setup):
     m = mgr(hass)
     m.apply([{"type": "posten_save", "item": {"name": "Kfz-Steuer", "amount": 120, "group": "15", "months": [3]}}])

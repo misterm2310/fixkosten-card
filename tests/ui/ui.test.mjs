@@ -721,7 +721,8 @@ const wPay = await sr(`return [...h.querySelectorAll('.quick .chip')].find((x) =
 await p.evaluate(() => { fake.data.settings.quick_budgets = { paypal: 99999 }; cb(JSON.parse(JSON.stringify(fake.data))); });
 await new Promise((r) => setTimeout(r, 60));
 check("Lauftext: „noch 99.999,00 €“ läuft, Knopf bleibt gleich breit", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.querySelector('small').classList.contains("run") && Math.abs(b.offsetWidth - ${wPay}) <= 2;`), await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.outerHTML + " " + b.offsetWidth;`) + " vorher " + wPay);
-check("Lauftext: kurze Beträge laufen nicht", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /Netto/.test(x.textContent)); return !b.querySelector('small').classList.contains("run");`));
+// (Schriftbreite hängt vom Rechner ab – darum: läuft genau dann, wenn der Text nicht passt)
+check("Lauftext: nur was nicht passt, läuft", await sr(`const sm = [...h.querySelectorAll('.quick .chip small')]; return sm.length > 0 && sm.every((x) => { const sp = x.firstElementChild, fits = x.classList.contains("run") ? sp.scrollWidth > x.clientWidth + 1 : sp.scrollWidth <= x.clientWidth + 1; return fits; });`));
 await shot("26-schnellknoepfe-ohne-budget.png");
 await p.evaluate(() => { fake.data.settings.quick_budgets = { "bäckerei": 40 }; cb(JSON.parse(JSON.stringify(fake.data))); });
 await p.evaluate(() => { fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "nb1"); delete fake.data.posten.find((x) => x.id === "p6").beleg; cb(JSON.parse(JSON.stringify(fake.data))); });

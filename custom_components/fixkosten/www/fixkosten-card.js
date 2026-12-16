@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.7-beta.3";
+const FK_VERSION = "1.0.7-beta.4";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -48,6 +48,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.7-beta.4", "🏃 <b>Lauftext auch in der Handy-App:</b> Die App zeichnet die Karte oft, solange sie noch unsichtbar ist – dann hielt die Karte jeden Text für „passt“ und ließ ihn nie laufen. Jetzt misst sie nach, sobald die Schnellknöpfe sichtbar werden oder ihre Größe ändern. (Hast du am Handy „Animationen entfernen“ bzw. „Bewegung reduzieren“ an, wird der Text absichtlich nur mit „…“ abgeschnitten.)"],
   ["1.0.7-beta.3", "💬 <b>Schnellknopf ohne Budget:</b> Da steht jetzt wieder „31,00 € diesen Monat“ – passt es nicht in den Knopf, läuft es als Lauftext durch. · 📅 <b>Fester Tag bei Einnahmen:</b> Unter „Bearbeiten“ → Einnahme gibt es jetzt das Feld „Fester Tag“, genau wie bei den Ausgaben. Kommt dein Lohn z. B. immer am 27., trag 27 ein – dann steht er in „Nächste 30 Tage“ am richtigen Tag und in der Übersicht als „am 27.“. Stand bisher „am 27.“ im Info-Feld, wird das schon vorgeschlagen. · ✅ <b>Alter Haken versteckt den Lohn nicht mehr:</b> Hast du den Lohn schon im Vormonat abgehakt (z. B. am 27.11. und dann „Neuen Monat starten“), fehlte die nächste Zahlung (27.12.) in „Nächste 30 Tage“ und das Konto rutschte dort scheinbar ins Minus. Jetzt zählt ein Haken nur, wenn er höchstens 10 Tage vor dem Tag gesetzt wurde."],
   ["1.0.7-beta.2", "📈 <b>Preis-Erhöhungs-Melder:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. Am Posten steht dann z. B. „📈 +2,00 € seit Dez. 2026“ (billiger = grün 📉), im Formular der ganze Preis-Verlauf, und in der Statistik der neue Kasten <b>„Teurer geworden“</b> mit „so viel zahlst du jetzt mehr als vor einem Jahr“. · 🎯 <b>Budget je Schnellknopf:</b> In ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Dann zeigt der Knopf „noch 9 €“ und einen dünnen Balken (grün, ab 80 % orange, drüber rot), beim Drüberrutschen gibt's einen kurzen Hinweis. Ohne Budget steht klein, was du diesen Monat schon dafür ausgegeben hast (z. B. „31,00 €“). Passt der kleine Text nicht in den Knopf, läuft er als Lauftext durch. · 📎 <b>Beleg am Posten – Foto oder PDF:</b> Unter „Bearbeiten“ → Posten → „Foto oder PDF anhängen“ (Vertrag, Rechnung …). Fotos werden vorher verkleinert, PDFs kommen unverändert rein (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner fixkosten_belege) und ist über keine offene Adresse erreichbar. In der Übersicht steht „📎 Beleg“ (Foto) oder „📄 Beleg“ (PDF) am Posten – antippen = ansehen; PDFs am PC direkt in der Karte, am Handy über „PDF öffnen“. Geht nur mit Netz."],
   ["1.0.7-beta.1", "📅 <b>Nächste 30 Tage:</b> Neu im Reiter 📊 Statistik unter der Kurve – eine Liste, was in den nächsten 30 Tagen abgeht, mit Datum und Betrag, auch schon aus dem nächsten Monat. Unten steht die Summe und ungefähr, was danach noch auf dem Konto ist. Einnahmen stehen grün dazwischen (abschaltbar in ⚙️ → Rechnen &amp; Warnung), ganz ausblenden geht in ⚙️ → Ansicht. · ⏰ <b>Kündigungs-Wecker:</b> Beim Posten jetzt „Vertrag läuft bis“, „Kündigungsfrist“ und „Verlängert sich um“ eintragen. 30 Tage vor dem letzten Kündigungstag steht oben und am Posten „⏰ kündigen bis …“ – gegen die heimliche Verlängerung. Schon gekündigt? Haken bei „schon gekündigt“, dann zählt der Posten nach dem Laufzeit-Ende nicht mehr mit. Neuer Sensor „Bald kündigen“ für eigene Handy-Meldungen."],
@@ -1241,7 +1242,7 @@ class FixkostenCard extends HTMLElement {
   }
 
   connectedCallback() { if (this._hass && !this._unsub) this._subscribe(); document.addEventListener("keydown", this._onKey, true); }
-  disconnectedCallback() { this._awakeStop(); this._unsub?.then((u) => u?.()).catch(() => {}); this._unsub = null; document.removeEventListener("keydown", this._onKey, true); }
+  disconnectedCallback() { this._tickRO?.disconnect(); this._awakeStop(); this._unsub?.then((u) => u?.()).catch(() => {}); this._unsub = null; document.removeEventListener("keydown", this._onKey, true); }
 
   _subscribe() {
     if (this._unsub || !this._hass?.connection) return;
@@ -1423,12 +1424,25 @@ class FixkostenCard extends HTMLElement {
   }
 
   // 🏃 Kleiner Text unter einem Schnellknopf passt nicht? Dann läuft er durch (Tempo nach Länge, nur wenn nötig – schont den Fire TV)
+  // 1.0.7-beta.4: Handy-App zeichnet die Karte oft unsichtbar (alles 0 px) → ResizeObserver misst nach, sobald die Knöpfe sichtbar werden/ihre Größe ändern
   _tickers() {
-    for (const sm of this.shadowRoot.querySelectorAll(".chip small")) {
+    const all = [...this.shadowRoot.querySelectorAll(".chip small")];
+    if (typeof ResizeObserver !== "undefined") {
+      this._tickRO ||= new ResizeObserver(() => { if (this._tickRaf) return; this._tickRaf = requestAnimationFrame(() => { this._tickRaf = 0; this._tickMeasure(); }); });
+      this._tickRO.disconnect();
+      for (const sm of all) this._tickRO.observe(sm);
+    }
+    this._tickMeasure(all);
+  }
+  _tickMeasure(all = this.shadowRoot.querySelectorAll(".chip small")) {
+    for (const sm of all) {
       const sp = sm.firstElementChild;
-      if (!sp || sp.scrollWidth <= sm.clientWidth + 1) continue;
-      sm.classList.add("run");
-      sm.style.setProperty("--rt", `${Math.max(4, Math.round((sp.scrollWidth + sm.clientWidth) / 25))}s`);
+      if (!sp || !sm.clientWidth) continue; // unsichtbar: nichts entscheiden, der ResizeObserver meldet sich, wenn's sichtbar wird
+      const run = sm.classList.contains("run"), pad = run ? sm.clientWidth : 0; // laufend hat der span vorne 100 % Abstand
+      const need = sp.scrollWidth - pad > sm.clientWidth + 1;
+      if (need === run) continue;
+      sm.classList.toggle("run", need);
+      if (need) sm.style.setProperty("--rt", `${Math.max(4, Math.round((sp.scrollWidth + sm.clientWidth) / 25))}s`);
     }
   }
   // ↩️ Zurück-Taste am Handy: ist die Karte gerade auf ihrer Startseite? Sonst geht „Zurück“ einen Schritt zurück.

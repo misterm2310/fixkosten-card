@@ -722,6 +722,13 @@ await p.evaluate(() => { fake.data.settings.quick_budgets = { paypal: 99999 }; c
 await new Promise((r) => setTimeout(r, 60));
 check("Lauftext: „noch 99.999,00 €“ läuft, Knopf bleibt gleich breit", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.querySelector('small').classList.contains("run") && Math.abs(b.offsetWidth - ${wPay}) <= 2;`), await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.outerHTML + " " + b.offsetWidth;`) + " vorher " + wPay);
 // (Schriftbreite hängt vom Rechner ab – darum: läuft genau dann, wenn der Text nicht passt)
+// 📱 1.0.7-beta.4: unsichtbar gezeichnet (Handy-App) → nach dem Sichtbarwerden misst die Karte nach
+await p.evaluate(() => { const c = document.querySelector('#c1'); c.style.display = "none"; c._force = true; c._render(); });
+await p.waitForTimeout(60);
+const hiddenRun = await sr(`return [...h.querySelectorAll('.quick .chip small')].some((x) => x.classList.contains("run"));`);
+await p.evaluate(() => { document.querySelector('#c1').style.display = ""; });
+await p.waitForTimeout(150);
+check("Lauftext: unsichtbar gezeichnet, danach sichtbar = läuft trotzdem", !hiddenRun && await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.querySelector('small').classList.contains("run");`));
 check("Lauftext: nur was nicht passt, läuft", await sr(`const sm = [...h.querySelectorAll('.quick .chip small')]; return sm.length > 0 && sm.every((x) => { const sp = x.firstElementChild, fits = x.classList.contains("run") ? sp.scrollWidth > x.clientWidth + 1 : sp.scrollWidth <= x.clientWidth + 1; return fits; });`));
 await shot("26-schnellknoepfe-ohne-budget.png");
 await p.evaluate(() => { fake.data.settings.quick_budgets = { "bäckerei": 40 }; cb(JSON.parse(JSON.stringify(fake.data))); });

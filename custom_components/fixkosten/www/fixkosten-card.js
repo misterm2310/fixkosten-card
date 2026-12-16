@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.7-beta.2";
+const FK_VERSION = "1.0.7-beta.3";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -44,10 +44,11 @@ const FK_GUIDE = [
   { icon: "storefront-outline", color: "#1e88e5", title: "Installieren und Updates (HACS / Marketplace)", text: `Fixkosten kommt über <b>HACS</b>. Ab <b>Home Assistant 2026.11</b> steckt HACS direkt in Home Assistant und heißt <b>Einstellungen → Marketplace</b>. Dort findest du Fixkosten, Updates und die Beta-Versionen – alles andere bleibt gleich.<br>Die kleinen <b>ⓘ</b> in ⚙️ klappen die Erklärung zu einem Schalter auf.` },
   { icon: "lock-outline", color: "#455a64", title: "Datenschutz", text: `Alles bleibt in <b>deinem</b> Home Assistant. Keine Cloud, kein Tracking, nichts geht ins Internet. IBANs stehen bewusst in keinem Sensor.` },
   { icon: "eye-outline", color: "#00897b", title: "Verlauf, Ansicht und Sparschwein", text: `<b>📜 Verlauf</b> (⚙️ → Daten): wer hat wann was geändert – abgehakt, Kontostand, Ausgaben, Töpfe … Die letzten 300 Einträge, ausschaltbar, Admins können ihn leeren.<br><b>👁️ Ansicht</b> (⚙️ → Ansicht, gilt für alle): Abschnitte wie Töpfe, Einnahmen oder Meine Konten ausblenden. <b>Beschriftungen</b> zeigen kurzen Text unter den Symbol-Knöpfen. <b>Ruhiger Modus</b> (nur dieses Gerät): gedämpfte Farben, nichts bewegt sich. In der Offline-App gibt es noch <b>Hell / Dunkel</b>.<br><b>🐷 Sparschwein</b> (⚙️ → Ansicht → Maskottchen): sitzt oben links und zeigt, wie es um dein Geld steht – fröhlich im Plus, skeptisch knapp über der Warngrenze, erschrocken im Minus. Sind alle Fixkosten abgehakt, hüpft es. Morgens gähnt es, ab 21 Uhr schläft es. Antippen = zurück zur Übersicht.` },
-  { icon: "trending-up", color: "#e53935", title: "Preis-Verlauf, Budgets und Belege", text: `<b>📈 Preis-Verlauf:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. 12 Monate lang steht am Posten „📈 +2,00 € seit …“ (billiger: grün 📉). Alle Änderungen siehst du im Formular, die Summe in 📊 Statistik → <b>„Teurer geworden“</b>. „Nur diesen Monat“ zählt nicht.<br><b>🎯 Budget je Schnellknopf:</b> ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Der Knopf zeigt dann „noch … €“ und einen Balken: grün, ab 80 % orange, drüber rot. Gezählt werden alle Ausgaben mit genau diesem Namen in diesem Monat. Ohne Budget steht klein, was du diesen Monat schon ausgegeben hast (z. B. „31,00 €“). Zu lang für den Knopf = Lauftext.<br><b>📎 Beleg (Foto oder PDF):</b> Unter „Bearbeiten“ einen Posten öffnen → „Foto oder PDF anhängen“. Fotos werden verkleinert, PDFs bleiben wie sie sind (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner <code>fixkosten_belege</code>, auch in der Sicherung). „📎 Beleg“ bzw. „📄 Beleg“ am Posten antippen = ansehen (PDF am PC in der Karte, am Handy über „PDF öffnen“). Geht nur mit Netz.` },
+  { icon: "trending-up", color: "#e53935", title: "Preis-Verlauf, Budgets und Belege", text: `<b>📈 Preis-Verlauf:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. 12 Monate lang steht am Posten „📈 +2,00 € seit …“ (billiger: grün 📉). Alle Änderungen siehst du im Formular, die Summe in 📊 Statistik → <b>„Teurer geworden“</b>. „Nur diesen Monat“ zählt nicht.<br><b>🎯 Budget je Schnellknopf:</b> ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Der Knopf zeigt dann „noch … €“ und einen Balken: grün, ab 80 % orange, drüber rot. Gezählt werden alle Ausgaben mit genau diesem Namen in diesem Monat. Ohne Budget steht klein, was du diesen Monat schon ausgegeben hast (z. B. „31,00 € diesen Monat“). Zu lang für den Knopf = Lauftext.<br><b>📎 Beleg (Foto oder PDF):</b> Unter „Bearbeiten“ einen Posten öffnen → „Foto oder PDF anhängen“. Fotos werden verkleinert, PDFs bleiben wie sie sind (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner <code>fixkosten_belege</code>, auch in der Sicherung). „📎 Beleg“ bzw. „📄 Beleg“ am Posten antippen = ansehen (PDF am PC in der Karte, am Handy über „PDF öffnen“). Geht nur mit Netz.` },
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.7-beta.3", "💬 <b>Schnellknopf ohne Budget:</b> Da steht jetzt wieder „31,00 € diesen Monat“ – passt es nicht in den Knopf, läuft es als Lauftext durch. · 📅 <b>Fester Tag bei Einnahmen:</b> Unter „Bearbeiten“ → Einnahme gibt es jetzt das Feld „Fester Tag“, genau wie bei den Ausgaben. Kommt dein Lohn z. B. immer am 27., trag 27 ein – dann steht er in „Nächste 30 Tage“ am richtigen Tag und in der Übersicht als „am 27.“. Stand bisher „am 27.“ im Info-Feld, wird das schon vorgeschlagen. · ✅ <b>Alter Haken versteckt den Lohn nicht mehr:</b> Hast du den Lohn schon im Vormonat abgehakt (z. B. am 27.11. und dann „Neuen Monat starten“), fehlte die nächste Zahlung (27.12.) in „Nächste 30 Tage“ und das Konto rutschte dort scheinbar ins Minus. Jetzt zählt ein Haken nur, wenn er höchstens 10 Tage vor dem Tag gesetzt wurde."],
   ["1.0.7-beta.2", "📈 <b>Preis-Erhöhungs-Melder:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. Am Posten steht dann z. B. „📈 +2,00 € seit Dez. 2026“ (billiger = grün 📉), im Formular der ganze Preis-Verlauf, und in der Statistik der neue Kasten <b>„Teurer geworden“</b> mit „so viel zahlst du jetzt mehr als vor einem Jahr“. · 🎯 <b>Budget je Schnellknopf:</b> In ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Dann zeigt der Knopf „noch 9 €“ und einen dünnen Balken (grün, ab 80 % orange, drüber rot), beim Drüberrutschen gibt's einen kurzen Hinweis. Ohne Budget steht klein, was du diesen Monat schon dafür ausgegeben hast (z. B. „31,00 €“). Passt der kleine Text nicht in den Knopf, läuft er als Lauftext durch. · 📎 <b>Beleg am Posten – Foto oder PDF:</b> Unter „Bearbeiten“ → Posten → „Foto oder PDF anhängen“ (Vertrag, Rechnung …). Fotos werden vorher verkleinert, PDFs kommen unverändert rein (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner fixkosten_belege) und ist über keine offene Adresse erreichbar. In der Übersicht steht „📎 Beleg“ (Foto) oder „📄 Beleg“ (PDF) am Posten – antippen = ansehen; PDFs am PC direkt in der Karte, am Handy über „PDF öffnen“. Geht nur mit Netz."],
   ["1.0.7-beta.1", "📅 <b>Nächste 30 Tage:</b> Neu im Reiter 📊 Statistik unter der Kurve – eine Liste, was in den nächsten 30 Tagen abgeht, mit Datum und Betrag, auch schon aus dem nächsten Monat. Unten steht die Summe und ungefähr, was danach noch auf dem Konto ist. Einnahmen stehen grün dazwischen (abschaltbar in ⚙️ → Rechnen &amp; Warnung), ganz ausblenden geht in ⚙️ → Ansicht. · ⏰ <b>Kündigungs-Wecker:</b> Beim Posten jetzt „Vertrag läuft bis“, „Kündigungsfrist“ und „Verlängert sich um“ eintragen. 30 Tage vor dem letzten Kündigungstag steht oben und am Posten „⏰ kündigen bis …“ – gegen die heimliche Verlängerung. Schon gekündigt? Haken bei „schon gekündigt“, dann zählt der Posten nach dem Laufzeit-Ende nicht mehr mit. Neuer Sensor „Bald kündigen“ für eigene Handy-Meldungen."],
   ["1.0.6", "🎉 <b>Offizielle Version 1.0.6:</b> Die Beta ist jetzt fest drin – danke fürs Testen! · 🔧 <b>Frische Werkzeuge im Hintergrund:</b> Die automatische Prüfung auf GitHub nutzt die neueste Version vom Node-Werkzeug (setup-node 7). In der Karte ändert sich nichts – nur die Technik dahinter bleibt aktuell."],
@@ -614,6 +615,9 @@ const fkR2 = (v) => Math.round(v * 100) / 100;
 // Offene Posten, deren Tag schon vorbei ist, stehen bei „heute“ (genau wie bei der Kurve). Einnahmen, deren Tag vorbei ist, fehlen (sind meist schon da).
 // Einnahmen haben nur ein Info-Datum: die erste Zahl mit Punkt („30.01.2026“ → 30., „monatlich am 1.“ → 1.); ohne Zahl = nicht drin.
 const fkIncDay = (t) => { const m = String(t || "").match(/(\d{1,2})\./); const n = m ? Number(m[1]) : 0; return n >= 1 && n <= 31 ? n : 0; };
+// 📅 Fester Tag der Einnahme (1.0.7-beta.3), sonst wie bisher aus dem Info-Datum
+const fkIncDayOf = (e) => { const n = Number(e?.day); return n >= 1 && n <= 31 ? n : fkIncDay(e?.date); };
+const FK_RECV_EARLY = 10;
 function fkPlan(d, now = new Date(), days = 30) {
   const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), end = new Date(t0); end.setDate(end.getDate() + days - 1);
   const rows = [], groups = d.groups || [], withInc = d.settings?.plan_income !== false;
@@ -630,10 +634,14 @@ function fkPlan(d, now = new Date(), days = 30) {
     }
     if (!withInc) continue;
     for (const e of d.einnahmen || []) {
-      if (!countsThisMonth(dm, e) || (first && d.received?.[e.id]?.paid)) continue;
-      const day = fkIncDay(e.date);
-      if (!day) { if (first) noDay++; continue; }
+      if (!countsThisMonth(dm, e)) continue;
+      const day = fkIncDayOf(e);
+      const rec = first && d.received?.[e.id];
+      if (!day) { if (first && !rec?.paid) noDay++; continue; }
       const dt = at(mk, day);
+      // ✅ Haken zählt nur, wenn er höchstens FK_RECV_EARLY Tage vor dem Tag gesetzt wurde – sonst gehört er zur Zahlung davor
+      // (Lohn am 27.11. abgehakt + „Neuen Monat starten“ → der Lohn am 27.12. kommt trotzdem noch)
+      if (rec?.paid && !(rec.ts && rec.ts < dt.getTime() - FK_RECV_EARLY * 864e5)) continue;
       if (dt < t0) continue; // 💵 schon vorbei = meist längst auf dem Konto (Einnahmen-Haken sind nur Info) – nicht doppelt zählen
       if (dt <= end) rows.push({ date: dt, name: e.name, amount: Number(e.amount) || 0, kind: "inc", late: false, id: e.id });
     }
@@ -1491,10 +1499,10 @@ class FixkostenCard extends HTMLElement {
     const bOpen = !this._openSec.has("ausgaben_zu"); // 💳 Standard offen – zugeklappt verschwindet nur die Liste, Schnellknöpfe + Eingabe bleiben
     h += `<div class="ghead click" data-a="sec" data-v="ausgaben_zu"><span class="gdot" style="--gc:#ff9800">${ic("credit-card-outline")}</span><span>Ausgaben</span><span class="n">noch nicht abgebucht · ${this._m(-s.bookings_open)}${!bOpen && openBookings.length ? ` · ${openBookings.length}` : ""}</span><span class="chev">${ic(bOpen ? "chevron-up" : "chevron-down")}</span></div>`;
     const qchip = (q) => { // 🎯 mit Budget: dünner Balken unten + „noch 9 €“ (rot, wenn drüber)
-      // ohne Budget: nur „31,00 €“ (bei 0 € gar nichts) – Marco 16.12. Zu lang für den Knopf = Lauftext (_tickers)
+      // ohne Budget: „31,00 € diesen Monat“ (bei 0 € gar nichts) – Marco 16.12. (beta.3: Text doch wieder mit rein). Zu lang für den Knopf = Lauftext (_tickers)
       const bud = qbudOf(d, q), sp = qspentOf(d, q), over = bud && sp > bud, pct = bud ? Math.min(100, Math.round((sp / bud) * 100)) : 0;
       const col = over ? "#e53935" : pct >= 80 ? "#fb8c00" : "#43a047", sub = bud || sp > 0;
-      const small = bud ? (over ? `${esc(money(sp - bud))} drüber` : `noch ${esc(money(bud - sp))}`) : sp > 0 ? esc(money(sp)) : "";
+      const small = bud ? (over ? `${esc(money(sp - bud))} drüber` : `noch ${esc(money(bud - sp))}`) : sp > 0 ? `${esc(money(sp))} diesen Monat` : "";
       return `<button class="chip ${this._quickName === q ? "on" : ""} ${bud ? "bud" : sub ? "spent" : ""} ${over ? "over" : ""}" style="--qc:${qcolOf(d, q)}${bud ? `;--bw:${pct}%;--bc:${col}` : ""}" data-a="quick" data-v="${esc(q)}" ${bud ? `title="${esc(`${money(sp)} von ${money(bud)} diesen Monat`)}"` : ""}>${qiconOf(d, q) ? `<ha-icon icon="${esc(qiconOf(d, q))}"></ha-icon>` : ""}${esc(q)}${sub ? `<small class="${this._hidden ? "hidden-amt" : ""}" ${bud ? "" : `title="${esc(`${money(sp)} diesen Monat`)}"`}><span>${small}</span></small>` : ""}${bud ? `<i class="bbar"></i>` : ""}</button>`;
     };
     h += `<div class="quick">${quick.map(qchip).join("")}</div>
@@ -1525,7 +1533,7 @@ class FixkostenCard extends HTMLElement {
     // 💰 Einnahmen (nur Info)
     if (d.einnahmen.length && show("einnahmen")) {
       h += this._ghc("einnahmen", "cash-plus", "var(--fk-green)", "Einnahmen (Info)", this._mv(s.income_total, "inc", "pos"));
-      if (this._openSec.has("einnahmen")) h += d.einnahmen.filter((e) => countsThisMonth(d, e)).map((e) => { const on = !!d.received?.[e.id]?.paid; return `<div class="item ${on ? "done" : ""}" style="--cc:var(--fk-green)"><button class="chk ${on ? "on" : ""}" data-a="recv" data-id="${esc(e.id)}" aria-label="ist gebucht" title="${on ? "Ist gebucht ✓ – antippen = doch nicht" : "Antippen, wenn es auf dem Konto ist"}">${on ? ic("check") : ""}</button><div class="n"><b>${esc(e.name)}</b>${e.date ? `<div class="meta"><span class="tag">${esc(e.date)}</span></div>` : ""}</div><div class="amt">${this._m(e.amount, "pos")}</div></div>`; }).join("");
+      if (this._openSec.has("einnahmen")) h += d.einnahmen.filter((e) => countsThisMonth(d, e)).map((e) => { const on = !!d.received?.[e.id]?.paid; return `<div class="item ${on ? "done" : ""}" style="--cc:var(--fk-green)"><button class="chk ${on ? "on" : ""}" data-a="recv" data-id="${esc(e.id)}" aria-label="ist gebucht" title="${on ? "Ist gebucht ✓ – antippen = doch nicht" : "Antippen, wenn es auf dem Konto ist"}">${on ? ic("check") : ""}</button><div class="n"><b>${esc(e.name)}</b>${e.day || e.date ? `<div class="meta">${e.day ? `<span class="tag" title="fester Tag">am ${Number(e.day)}.</span>` : ""}${e.date ? `<span class="tag">${esc(e.date)}</span>` : ""}</div>` : ""}</div><div class="amt">${this._m(e.amount, "pos")}</div></div>`; }).join("");
     }
     // 🧾 Offene Stände
     if (show("staende")) {
@@ -1786,6 +1794,7 @@ class FixkostenCard extends HTMLElement {
           <label class="btn">${ic(it.beleg ? "camera-retake-outline" : "paperclip")}${it.beleg ? "Ersetzen" : "Foto oder PDF anhängen"}<input type="file" accept="image/*,application/pdf,.pdf" data-a="belegfile" data-id="${esc(it.id)}"></label>
           ${it.beleg ? `<button type="button" class="btn" data-a="belegdel" data-id="${esc(it.id)}">${ic("delete-outline")}Entfernen</button>` : ""}${this._belegBusy === it.id ? `<span class="small">⏳ lädt hoch …</span>` : ""}</div></div>`);
     }
+    if (kind === "einnahme") f.push(`<label>Fester Tag (frei lassen = keiner)<input name="day" type="number" min="1" max="31" inputmode="numeric" placeholder="z. B. 27" value="${it.day || (isNew ? "" : fkIncDay(it.date) || "")}"></label>`); // 📅 1.0.7-beta.3
     if (kind === "einnahme") f.push(`<label>Datum / Info<input name="date" value="${esc(it.date || "")}" placeholder="z. B. 30.01.2026"></label>`);
     if (kind === "stand") { const t = it.updated ? new Date(it.updated) : new Date(), iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; f.push(`<label>Datum<input name="date" type="date" value="${iso}"></label>`); } // 📅 Datum änderbar (Marco)
     if (kind === "stand") f.push(`<label>Wer zahlt?<select name="dir"><option value="pay" ${it.dir !== "get" ? "selected" : ""}>Ich muss zahlen</option><option value="get" ${it.dir === "get" ? "selected" : ""}>Ich bekomme</option></select></label>`, `<label>Notiz<input name="note" value="${esc(it.note || "")}"></label>`);
@@ -2619,7 +2628,12 @@ class FixkostenCard extends HTMLElement {
         item.contract_end = end || null;
         item.cancelled = !!f.querySelector('input[name="cancelled"]')?.checked;
       }
-      if (kind === "einnahme") item.date = data.date || "";
+      if (kind === "einnahme") {
+        item.date = data.date || "";
+        const day = String(data.day || "").trim();
+        if (day && !(Number(day) >= 1 && Number(day) <= 31)) { this._toast("Fester Tag: 1 bis 31 oder leer"); return; }
+        item.day = day ? Number(day) : null;
+      }
       if (kind === "stand") { item.note = data.note || ""; item.dir = data.dir === "get" ? "get" : "pay"; if (/^\d{4}-\d{2}-\d{2}$/.test(data.date || "")) item.date = data.date; }
       if (kind === "posten" || kind === "einnahme") {
         item.note = data.note || "";

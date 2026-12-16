@@ -1024,7 +1024,7 @@ class FixkostenManager:
                     target["months"] = sorted({int(m) for m in months if 1 <= int(m) <= 12})
                 if kind == "posten" and ("group" in item or existing is None):
                     target["group"] = self._group_ref(item.get("group"))
-                if kind == "posten" and "day" in item:  # 📅 fester Abbuchungstag (freiwillig)
+                if kind in ("posten", "einnahme") and "day" in item:  # 📅 fester Tag (freiwillig): Abbuchung bzw. Geld kommt (1.0.7-beta.3 auch Einnahmen)
                     day = int(item["day"]) if str(item["day"] or "").strip() else None
                     if day is not None and not 1 <= day <= 31:
                         raise HomeAssistantError("Fester Tag muss zwischen 1 und 31 liegen")

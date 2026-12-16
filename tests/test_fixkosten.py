@@ -881,3 +881,16 @@ async def test_beleg_pdf(hass, setup, tmp_path):
         await m.async_beleg_set("q", "data:application/pdf;base64," + base64.b64encode(b"%PDF-" + b"0" * 3_000_001).decode())
     await m.async_beleg_delete("q")
     assert not (folder / "q.pdf").exists() and "beleg" not in m.find("posten", "q")
+
+
+async def test_einnahme_fester_tag(hass, setup):
+    """📅 1.0.7-beta.3: Einnahmen haben auch einen festen Tag (1–31, leer = keiner)."""
+    m = mgr(hass)
+    m.import_csv(CSV)
+    m.apply([{"type": "einnahme_save", "item": {"name": "Lohn Test", "amount": 2000, "day": 27, "date": "Vormonat"}}])
+    e = m.find("einnahme", "Lohn Test")
+    assert e["day"] == 27 and e["date"] == "Vormonat"
+    m.apply([{"type": "einnahme_save", "item": {"id": e["id"], "day": ""}}])
+    assert m.find("einnahme", "Lohn Test")["day"] is None
+    res = m.apply([{"type": "einnahme_save", "item": {"id": e["id"], "day": 40}}])
+    assert not res[0]["ok"]

@@ -714,7 +714,7 @@ await sr(`h.querySelector('.belegview .btn[data-a="belegclose"]').click();`);
 // 💶 Ohne Budget: Knopf zeigt, was diesen Monat schon ausgegeben wurde (bei 0 nichts)
 await p.evaluate(() => { fake.data.bookings.push({ id: "nb1", name: "Netto, Lidl & Co.", amount: 31, ts: Date.now() - 3600000, month: fake.data.month, cleared: true }); cb(JSON.parse(JSON.stringify(fake.data))); });
 await new Promise((r) => setTimeout(r, 60));
-check("Ohne Budget: nur „31,00 €“, ohne Balken", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /Netto/.test(x.textContent)); return b?.classList.contains("spent") && /^31,00\\s€$/.test(b.querySelector('small').textContent) && !b.querySelector('.bbar');`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
+check("Ohne Budget: „31,00 € diesen Monat“, ohne Balken", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /Netto/.test(x.textContent)); return b?.classList.contains("spent") && /^31,00\\s€ diesen Monat$/.test(b.querySelector('small').textContent) && !b.querySelector('.bbar');`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
 check("Ohne Budget und 0 €: nur der Name", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return !!b && b.textContent.trim() === "PayPal" && !b.classList.contains("spent");`));
 // 🏃 Zu langer kleiner Text = Lauftext, Knopf wird nicht breiter
 const wPay = await sr(`return [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)).offsetWidth;`);
@@ -959,6 +959,18 @@ const plan = await p.evaluate(() => {
   return { rows: r.rows.map((x) => `${x.date.getDate()}.${x.date.getMonth() + 1}:${x.name}:${x.amount}${x.late ? "!" : ""}`), out: r.out, inc: r.inc, after: r.after, noDay: r.noDay, offInc: off.inc };
 });
 check("30 Tage: richtige Zeilen (Sonderpreis, Monate, Raten-Ende, pausiert, überfällig = heute, Kündigungstag, Einnahme schon vorbei = nicht drin)", JSON.stringify(plan.rows) === JSON.stringify(["15.12:1:-5", "15.12:Fitness:-25!", "15.12:Handy:-30!", "15.12:Rate:-50!", "20.12:Strom:-70", "31.12:Fitness:0", "1.1:Fitness:-25", "1.1:Miete:-800", "1.1:Lohn:2000", "10.1:Handy:-30"]), JSON.stringify(plan.rows));
+// ✅ 1.0.7-beta.3: Fester Tag bei Einnahmen + alter Haken (vom Vormonat) versteckt den nächsten Lohn nicht
+const plan3 = await p.evaluate(() => {
+  const C = customElements.get("fixkosten-card"), now = new Date(2026, 11, 16, 9), ts = (y, m, dd) => new Date(y, m, dd, 12).getTime();
+  const base = { month: "2026-12", groups: [{ id: "g01", start_day: 1 }], paid: {}, skip: {}, month_price: {}, settings: {}, konto: { balance: 100 }, posten: [], bookings: [],
+    einnahmen: [{ id: "l", name: "Lohn", amount: 2000, day: 27, date: "kommt im Vormonat" }, { id: "k", name: "Kindergeld", amount: 255, date: "am 20." }] };
+  const row = (r) => r.rows.map((x) => `${x.date.getDate()}.${x.date.getMonth() + 1}:${x.name}`).join(",");
+  return {
+    old: row(C.plan({ ...base, received: { l: { paid: true, ts: ts(2026, 10, 27) }, k: { paid: true, ts: ts(2026, 10, 20) } } }, now)),
+    fresh: row(C.plan({ ...base, received: { l: { paid: true, ts: ts(2026, 11, 22) }, k: { paid: true, ts: ts(2026, 11, 16) } } }, now)),
+  };
+});
+check("30 Tage: fester Tag der Einnahme zählt, alter Haken vom Vormonat versteckt sie nicht", plan3.old === "20.12:Kindergeld,27.12:Lohn" && plan3.fresh === "", JSON.stringify(plan3));
 check("30 Tage: Summe, Einnahmen, Konto danach, Einnahme ohne Tag gezählt", plan.out === 1035 && plan.inc === 2000 && plan.after === 1965 && plan.noDay === 1 && plan.offInc === 0, JSON.stringify(plan));
 await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
 await p.waitForTimeout(60);

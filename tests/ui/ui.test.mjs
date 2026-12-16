@@ -636,6 +636,101 @@ await p.evaluate(() => { const c = document.querySelector('#c1'); c._server.sett
 check("Ansicht: Schalter „wer eingetragen hat“ da", await sr(`return !!h.querySelector('[data-a="setshowby"]');`));
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._sheet = null; c._force = true; c._render(); });
 
+// 📈🎯📎 1.0.7-beta.2: Preis-Verlauf, Budget je Schnellknopf, Beleg-Foto
+await p.evaluate(() => {
+  const c = document.querySelector('#c1'), sv = fake.data, mk = sv.month; // wie Home Assistant: Stand ändern und neu schicken
+  sv.posten.find((x) => x.id === "p3").prices = [{ ts: Date.now() - 60 * 864e5, old: 10.99, new: 12.99 }];
+  sv.posten.find((x) => x.id === "p5").beleg = { ts: Date.now(), size: 1234, type: "jpeg" };
+  sv.settings.quick_budgets = { "bäckerei": 40 };
+  sv.bookings = sv.bookings.filter((b) => b.name !== "Bäckerei");
+  sv.bookings.push({ id: "bb1", name: "Bäckerei", amount: 31, ts: Date.now() - 7200000, month: mk, cleared: true });
+  cb(JSON.parse(JSON.stringify(sv)));
+  c._view = "home"; c._openSec.add("g:g01"); c._openSec.add("g:g15"); c._force = true; c._render();
+});
+check("Preis: „📈 +2,00 € seit …“ am Posten", await sr(`return [...h.querySelectorAll('.tag.up')].some((t) => /\\+2,00\\s€ seit/.test(t.textContent));`), await sr(`return [...h.querySelectorAll('.tag')].map((t) => t.textContent).join("|");`));
+check("Budget: Knopf zeigt „noch 9,00 €“ mit Balken", await sr(`const b = [...h.querySelectorAll('.quick .chip.bud')].find((x) => /Bäckerei/.test(x.textContent)); return !!b && /noch 9,00/.test(b.textContent) && b.style.getPropertyValue('--bw') === "78%";`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.outerHTML).join("|") + JSON.stringify(h.host._data.settings.quick_budgets) + h.host._data.month + JSON.stringify(h.host._data.bookings);`));
+check("Beleg: „📎 Beleg“ am Posten", await sr(`return [...h.querySelectorAll('.tag[data-a="beleg"]')].length === 1;`));
+await shot("20-preis-budget-beleg.png");
+await sr(`h.querySelector('.tag[data-a="beleg"]').click();`);
+await p.waitForFunction(() => !!document.querySelector('#c1').shadowRoot.querySelector('.belegview img'), null, { timeout: 3000 }).catch(() => {});
+check("Beleg: Foto groß ansehen", await sr(`return !!h.querySelector('.belegview img') && /Handyvertrag/.test(h.querySelector('.belegview').textContent);`));
+await shot("21-beleg-ansehen.png");
+await sr(`h.querySelector('.belegview .btn[data-a="belegclose"]').click();`);
+check("Beleg: Schließen", await sr(`return !h.querySelector('.belegview');`));
+// Budget drüber: rot + Hinweis
+await sr(`const f = h.querySelector('form.add'); f.querySelector('[name=name]').value = "Bäckerei"; f.querySelector('[name=amount]').value = "12"; f.requestSubmit();`);
+await new Promise((r) => setTimeout(r, 120));
+check("Budget: drüber = rot „3,00 € drüber“", await sr(`const b = [...h.querySelectorAll('.quick .chip.bud')].find((x) => /Bäckerei/.test(x.textContent)); return b?.classList.contains("over") && /3,00\\s€ drüber/.test(b.textContent);`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
+// Statistik
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._force = true; c._render(); });
+check("Statistik: „Teurer geworden“ mit Streaming und Jahres-Mehrkosten", await sr(`const t = h.querySelector('ha-card').textContent; return /Teurer geworden/.test(t) && /Streaming/.test(t) && /24,00\\s€ im Jahr/.test(t);`));
+await p.evaluate(() => { const s = document.querySelector('#c1').shadowRoot; [...s.querySelectorAll('.sechead')].find((x) => /Teurer/.test(x.textContent))?.scrollIntoView(); });
+await shot("22-statistik-teurer.png");
+// Bearbeiten: Preis-Verlauf + Beleg-Knöpfe im Formular
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "edit"; c._open = { kind: "posten", id: "p5" }; c._force = true; c._render(); });
+check("Formular: Beleg ansehen/ersetzen/entfernen", await sr(`const f = h.querySelector('form.edit'); return !!f.querySelector('[data-a="beleg"]') && !!f.querySelector('input[type=file][data-a="belegfile"]') && !!f.querySelector('[data-a="belegdel"]');`));
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._open = { kind: "posten", id: "p3" }; c._force = true; c._render(); });
+check("Formular: Preis-Verlauf 10,99 → 12,99", await sr(`const t = h.querySelector('form.edit .pricelist')?.textContent || ""; return /10,99.*12,99/.test(t);`));
+// Foto hochladen (wird verkleinert und als JPEG geschickt)
+await p.evaluate(async () => {
+  const c = document.querySelector('#c1'); c._open = { kind: "posten", id: "p3" }; c._force = true; c._render();
+  const cv = document.createElement("canvas"); cv.width = 3000; cv.height = 2000; const g = cv.getContext("2d"); g.fillStyle = "#c00"; g.fillRect(0, 0, 3000, 2000);
+  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+  const inp = c.shadowRoot.querySelector('input[type=file][data-a="belegfile"]'), dt = new DataTransfer(); dt.items.add(new File([blob], "rechnung.png", { type: "image/png" }));
+  inp.files = dt.files; inp.dispatchEvent(new Event("change"));
+});
+await p.waitForFunction(() => (window.fake.msgs || []).some((m) => m.type === "fixkosten/beleg_set"), null, { timeout: 4000 }).catch(() => {});
+check("Foto hochladen: verkleinert (max. 1600 px) als JPEG geschickt", await p.evaluate(async () => {
+  const m = window.fake.msgs.find((x) => x.type === "fixkosten/beleg_set"); if (!m || m.posten !== "p3" || !/^data:image\/jpeg;base64,/.test(m.data)) return false;
+  const i = new Image(); i.src = m.data; await i.decode(); return i.width === 1600 && i.height === 1067;
+}));
+await new Promise((r) => setTimeout(r, 100));
+await shot("23-formular-beleg.png");
+// 📄 PDF anhängen: kommt unverändert als data:application/pdf an, zu groß = Hinweis statt Senden
+await p.evaluate(async () => {
+  const c = document.querySelector('#c1'); fake.msgs = []; c._open = { kind: "posten", id: "p6" }; c._force = true; c._render();
+  const inp = c.shadowRoot.querySelector('input[type=file][data-a="belegfile"]'), dt = new DataTransfer();
+  dt.items.add(new File(["%PDF-1.4\n%%EOF"], "vertrag.pdf", { type: "application/pdf" })); inp.files = dt.files; inp.dispatchEvent(new Event("change"));
+});
+await p.waitForFunction(() => (window.fake.msgs || []).some((m) => m.type === "fixkosten/beleg_set"), null, { timeout: 4000 }).catch(() => {});
+check("PDF anhängen: unverändert als PDF geschickt", await p.evaluate(() => { const m = fake.msgs.find((x) => x.type === "fixkosten/beleg_set"); return !!m && m.posten === "p6" && atob(m.data.split(",")[1]) === "%PDF-1.4\n%%EOF" && m.data.startsWith("data:application/pdf;base64,"); }));
+await new Promise((r) => setTimeout(r, 100));
+check("PDF: Formular zeigt „📄 PDF“ mit Größe", await sr(`return /PDF,\\s\\d+\\s?KB/.test(h.querySelector('form.edit').textContent);`), await sr(`return h.querySelector('form.edit .belegbox')?.parentElement.textContent;`));
+await p.evaluate(async () => {
+  const c = document.querySelector('#c1'); fake.msgs = []; c._force = true; c._render();
+  const inp = c.shadowRoot.querySelector('input[type=file][data-a="belegfile"]'), dt = new DataTransfer();
+  dt.items.add(new File([new Uint8Array(3_000_000)], "riesig.pdf", { type: "application/pdf" })); inp.files = dt.files; inp.dispatchEvent(new Event("change"));
+});
+await new Promise((r) => setTimeout(r, 150));
+check("PDF zu groß: nicht geschickt, Hinweis", await p.evaluate(() => !fake.msgs.some((x) => x.type === "fixkosten/beleg_set")) && await p.evaluate(() => /zu groß/.test(toasts.at(-1) || "")));
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._open = null; c._view = "home"; c._openSec.add("g:g15"); c._force = true; c._render(); });
+check("PDF: „📄 Beleg“ am Posten", await sr(`return [...h.querySelectorAll('.tag[data-a="beleg"]')].some((t) => /Beleg/.test(t.textContent) && t.title === "Beleg-PDF ansehen");`));
+await sr(`[...h.querySelectorAll('.tag[data-a="beleg"]')].find((t) => t.title === "Beleg-PDF ansehen").click();`);
+await p.waitForFunction(() => !!document.querySelector('#c1').shadowRoot.querySelector('.belegview a.btn'), null, { timeout: 3000 }).catch(() => {});
+check("PDF ansehen: Vorschau + „PDF öffnen“ (Blob-Adresse)", await sr(`const a = h.querySelector('.belegview a.btn'); return !!a && a.href.startsWith("blob:") && /\\.pdf$/.test(a.getAttribute("download")) && !!h.querySelector('.belegview iframe.bvpdf');`));
+await new Promise((r) => setTimeout(r, 400));
+await shot("25-pdf-ansehen.png");
+await sr(`h.querySelector('.belegview .btn[data-a="belegclose"]').click();`);
+// 💶 Ohne Budget: Knopf zeigt, was diesen Monat schon ausgegeben wurde (bei 0 nichts)
+await p.evaluate(() => { fake.data.bookings.push({ id: "nb1", name: "Netto, Lidl & Co.", amount: 31, ts: Date.now() - 3600000, month: fake.data.month, cleared: true }); cb(JSON.parse(JSON.stringify(fake.data))); });
+await new Promise((r) => setTimeout(r, 60));
+check("Ohne Budget: nur „31,00 €“, ohne Balken", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /Netto/.test(x.textContent)); return b?.classList.contains("spent") && /^31,00\\s€$/.test(b.querySelector('small').textContent) && !b.querySelector('.bbar');`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
+check("Ohne Budget und 0 €: nur der Name", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return !!b && b.textContent.trim() === "PayPal" && !b.classList.contains("spent");`));
+// 🏃 Zu langer kleiner Text = Lauftext, Knopf wird nicht breiter
+const wPay = await sr(`return [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)).offsetWidth;`);
+await p.evaluate(() => { fake.data.settings.quick_budgets = { paypal: 99999 }; cb(JSON.parse(JSON.stringify(fake.data))); });
+await new Promise((r) => setTimeout(r, 60));
+check("Lauftext: „noch 99.999,00 €“ läuft, Knopf bleibt gleich breit", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.querySelector('small').classList.contains("run") && Math.abs(b.offsetWidth - ${wPay}) <= 2;`), await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.outerHTML + " " + b.offsetWidth;`) + " vorher " + wPay);
+check("Lauftext: kurze Beträge laufen nicht", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /Netto/.test(x.textContent)); return !b.querySelector('small').classList.contains("run");`));
+await shot("26-schnellknoepfe-ohne-budget.png");
+await p.evaluate(() => { fake.data.settings.quick_budgets = { "bäckerei": 40 }; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.evaluate(() => { fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "nb1"); delete fake.data.posten.find((x) => x.id === "p6").beleg; cb(JSON.parse(JSON.stringify(fake.data))); });
+// Schnellknopf-Einstellung: Budget-Feld
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._open = null; c._view = "set"; c._sheet = "quick"; c._qSel = "Bäckerei"; c._force = true; c._render(); });
+check("Schnellknopf: Budget-Feld mit 40", await sr(`const i = h.querySelector('input[data-a="qbudget"]'); return !!i && i.value === "40";`));
+await shot("24-schnellknopf-budget.png");
+await p.evaluate(() => { const c = document.querySelector('#c1'), sv = fake.data; delete sv.posten.find((x) => x.id === "p3").prices; delete sv.posten.find((x) => x.id === "p3").beleg; delete sv.posten.find((x) => x.id === "p5").beleg; sv.settings.quick_budgets = {}; sv.bookings = sv.bookings.filter((b) => b.name !== "Bäckerei"); cb(JSON.parse(JSON.stringify(sv))); c._view = "home"; c._sheet = null; c._qSel = null; c._force = true; c._render(); });
+
 // 🌍 Englisch (beta.17): language: en → Wörterbuch laden, alles übersetzen, eigene Namen bleiben
 await p.evaluate(() => { const c = document.querySelector('#c1'); c.setConfig({ title: "Fixkosten", language: "en" }); });
 await p.waitForFunction(() => /Available/.test(document.querySelector('#c1').shadowRoot.querySelector('.hero .lbl')?.textContent || ""), null, { timeout: 4000 }).catch(() => {});

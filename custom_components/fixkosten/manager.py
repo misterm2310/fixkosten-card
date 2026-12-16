@@ -9,6 +9,8 @@ Darum kann die Offline-App Änderungen sammeln und später nachschicken, ohne da
 
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 from urllib.parse import quote
 import hashlib
@@ -22,6 +24,7 @@ import time
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -34,6 +37,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     PIN_OFF_ITER,
     APP_URL,
+    BELEG_DIR,
     CURRENCIES,
     DEFAULT_GROUPS,
     DEFAULT_SETTINGS,
@@ -42,6 +46,8 @@ from .const import (
     MAX_DAYS,
     MAX_HISTORY,
     MAX_LOG,
+    MAX_BELEG_BYTES,
+    MAX_PRICES,
     MAX_SEEN_OPS,
     PAY_SHORT,
     PAY_TYPES,
@@ -565,7 +571,13 @@ class FixkostenManager:
         if kind in what and verb == "save":
             item = op.get("item") or {}
             name = item.get("name") or self._name(kind, item.get("id"))
-            return f"✏️ {what[kind]} „{name}“ {'geändert' if item.get('id') and self.find(kind, item['id']) else 'neu'}"
+            old = self.find(kind, item["id"]) if item.get("id") else None
+            price = ""
+            if kind == "posten" and old is not None and "amount" in item:
+                before, after = float(old.get("amount", 0) or 0), abs(parse_money(item.get("amount", 0)))
+                if before > 0 and round(before, 2) != round(after, 2):
+                    price = f" ({'📈' if after > before else '📉'} {self._eur(before)} → {self._eur(after)})"
+            return f"✏️ {what[kind]} „{name}“ {'geändert' if old else 'neu'}{price}"
         if kind in what and verb == "delete":
             return f"🗑️ {what[kind]} „{self._name(kind, op.get('id'))}“ gelöscht"
         if t == "paid":
@@ -642,7 +654,94 @@ class FixkostenManager:
         self.data["pin"], self.data["pin_off"] = pin, pin_off
         self.data["month"] = month_key(dt_util.now())
         self.errors = []
+        self.hass.async_add_executor_job(self._beleg_remove_all)  # 📎 alle Beleg-Fotos dieses Buchs weg
         self._changed()
+
+    # ------------------------------------------------------------------ 📎 Beleg-Fotos (liegen als Datei neben der Konfiguration, nie öffentlich)
+    def _beleg_dir(self) -> Path:
+        return Path(self.hass.config.path(BELEG_DIR)) / (self.entry_id or "fixkosten")
+
+    def _beleg_path(self, posten_id: str, ext: str = "jpg") -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(posten_id)):
+            raise HomeAssistantError("Ungültiger Posten")
+        return self._beleg_dir() / f"{posten_id}.{ext}"
+
+    @staticmethod
+    def _beleg_ext(beleg: dict[str, Any] | None) -> str:
+        return "pdf" if (beleg or {}).get("type") == "pdf" else "jpg"  # 📄 PDF als .pdf, Fotos (jpeg/png/webp) wie bisher als .jpg
+
+    def _beleg_remove(self, posten_id: str) -> None:
+        try:
+            for ext in ("jpg", "pdf"):  # egal was es war: beides weg
+                self._beleg_path(posten_id, ext).unlink(missing_ok=True)
+        except (OSError, HomeAssistantError) as err:
+            _LOGGER.warning("Fixkosten: Beleg-Foto %s nicht gelöscht: %s", posten_id, err)
+
+    def _beleg_remove_all(self) -> None:
+        folder = self._beleg_dir()
+        if folder.is_dir():
+            for f in [*folder.glob("*.jpg"), *folder.glob("*.pdf")]:
+                f.unlink(missing_ok=True)
+
+    async def async_beleg_set(self, posten_id: str, data_url: str, user: str | None = None) -> dict[str, Any]:
+        """📎 Foto (data:image/…;base64,…) oder 📄 PDF (data:application/pdf;base64,…) an einen Posten hängen – ersetzt ein altes."""
+        item = self.find("posten", posten_id)
+        if item is None:
+            raise HomeAssistantError("Den Posten gibt es nicht (mehr)")
+        head, _, b64 = str(data_url or "").partition(",")
+        kind = re.fullmatch(r"data:(?:image/(jpeg|png|webp)|application/(pdf));base64", head)
+        if not kind:
+            raise HomeAssistantError("Nur Fotos (JPG, PNG, WebP) oder PDF")
+        typ = kind.group(1) or kind.group(2)
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError) as err:
+            raise HomeAssistantError("Das Foto ist kaputt") from err
+        if not raw or len(raw) > MAX_BELEG_BYTES:
+            raise HomeAssistantError(f"Die Datei ist zu groß (höchstens {MAX_BELEG_BYTES / 1_000_000:.1f} MB)".replace(".", ","))
+        if typ == "pdf":
+            if raw[:5] != b"%PDF-":
+                raise HomeAssistantError("Das ist keine PDF")
+        elif not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n" or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP")):
+            raise HomeAssistantError("Das ist kein Foto")
+        meta = {"ts": int(dt_util.utcnow().timestamp() * 1000), "size": len(raw), "type": typ}
+        path = self._beleg_path(item["id"], self._beleg_ext(meta))
+        other = self._beleg_path(item["id"], "jpg" if typ == "pdf" else "pdf")
+
+        def _write() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(raw)
+            tmp.replace(path)
+            other.unlink(missing_ok=True)  # Foto durch PDF ersetzt (oder andersrum) = alte Datei weg
+
+        await self.hass.async_add_executor_job(_write)
+        item["beleg"] = meta
+        self._log({"type": "beleg"}, f"{'📄 Beleg-PDF' if typ == 'pdf' else '📎 Beleg-Foto'} an „{item['name']}“", user)
+        self._changed()
+        return item["beleg"]
+
+    async def async_beleg_get(self, posten_id: str) -> str:
+        """📎 Foto als data-URL zurück (nur über die angemeldete Verbindung, nie als offene Adresse)."""
+        item = self.find("posten", posten_id)
+        if item is None or not item.get("beleg"):
+            raise HomeAssistantError("Kein Beleg-Foto da")
+        path = self._beleg_path(item["id"], self._beleg_ext(item["beleg"]))
+        try:
+            raw = await self.hass.async_add_executor_job(path.read_bytes)
+        except OSError as err:
+            raise HomeAssistantError("Der Beleg fehlt auf der Festplatte") from err
+        typ = item["beleg"].get("type") or "jpeg"
+        return f"data:{'application/pdf' if typ == 'pdf' else 'image/' + typ};base64," + base64.b64encode(raw).decode("ascii")
+
+    async def async_beleg_delete(self, posten_id: str, user: str | None = None) -> None:
+        item = self.find("posten", posten_id)
+        if item is None:
+            return
+        await self.hass.async_add_executor_job(self._beleg_remove, item["id"])
+        if item.pop("beleg", None) is not None:
+            self._log({"type": "beleg"}, f"📎 Beleg von „{item['name']}“ entfernt", user)
+            self._changed()
 
     def _apply_one(self, op: dict[str, Any], user: str | None) -> None:
         t = op.get("type")
@@ -670,6 +769,8 @@ class FixkostenManager:
             d["received"].pop(item["id"], None)
             d["month_price"].pop(item["id"], None)
             d["skip"].pop(item["id"], None)
+            if kind == "posten" and item.get("beleg"):
+                self.hass.async_add_executor_job(self._beleg_remove, item["id"])  # 📎 Foto mit weg
         elif t in ("paid", "received"):
             kind = "posten" if t == "paid" else "einnahme"
             item = self.find(kind, op["id"])
@@ -824,6 +925,13 @@ class FixkostenManager:
             if isinstance(s.get("quick_icons"), dict):  # ⚡ Symbol je Schnellknopf (Name klein → mdi:…)
                 d["settings"]["quick_icons"] = {str(k).strip().lower()[:30]: v for k, v in list(s["quick_icons"].items())[:32]
                                                 if isinstance(v, str) and re.fullmatch(r"mdi:[a-z0-9-]{1,60}", v)}
+            if isinstance(s.get("quick_budgets"), dict):  # 🎯 Monats-Budget je Schnellknopf (Name klein → Betrag, 0 = keins)
+                budgets = {}
+                for k, v in list(s["quick_budgets"].items())[:32]:
+                    amount = abs(parse_money(v))
+                    if amount > 0:
+                        budgets[str(k).strip().lower()[:30]] = round(amount, 2)
+                d["settings"]["quick_budgets"] = budgets
             if "debts_subtract" in s:
                 d["settings"]["debts_subtract"] = bool(s["debts_subtract"])
             if "warn_enabled" in s:  # 🔕 Warnung an/aus
@@ -878,7 +986,14 @@ class FixkostenManager:
             target.setdefault("start_day", 1)
         else:
             if "amount" in item or existing is None:
-                target["amount"] = abs(parse_money(item.get("amount", 0)))
+                new_amount = abs(parse_money(item.get("amount", 0)))
+                old_amount = float(target.get("amount", 0) or 0)
+                if kind == "posten" and existing is not None and old_amount > 0 and round(new_amount, 2) != round(old_amount, 2):
+                    # 📈 Preis-Verlauf: jede dauerhafte Preisänderung merken (nicht „nur diesen Monat“), die letzten MAX_PRICES
+                    prices = list(target.get("prices") or [])
+                    prices.append({"ts": ts, "old": round(old_amount, 2), "new": round(new_amount, 2)})
+                    target["prices"] = prices[-MAX_PRICES:]
+                target["amount"] = new_amount
             if kind == "topf":
                 target["updated"] = ts
             elif kind == "stand":  # 📅 Datum ist änderbar: „date“ (JJJJ-MM-TT) setzt es, sonst bleibt es (neu = heute)
@@ -980,6 +1095,7 @@ class FixkostenManager:
         if replace:
             self.data["posten"], self.data["einnahmen"], self.data["toepfe"], self.data["staende"] = [], [], [], []
             self.data["paid"], self.data["received"], self.data["month_price"], self.data["skip"] = {}, {}, {}, {}
+            self.hass.async_add_executor_job(self._beleg_remove_all)  # 📎 alte Beleg-Fotos gehören zu den alten Posten
         ts = int(dt_util.utcnow().timestamp() * 1000)
         kinds = {"ausgabe": "posten", "ausgaben": "posten", "posten": "posten", "fix": "posten",
                  "einnahme": "einnahme", "einnahmen": "einnahme", "topf": "topf", "toepfe": "topf", "töpfe": "topf", "iban": "konto", "bankkonto": "konto",

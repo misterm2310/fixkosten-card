@@ -58,6 +58,10 @@ const hass = () => ({
   callWS: async (msg) => {
     if (!fake.online) throw { code: "lost", message: "offline" };
     (fake.msgs ||= []).push(msg);
+    if (msg.type === "fixkosten/beleg_get" && fake.data.posten.find((x) => x.id === msg.posten)?.beleg?.type === "pdf") return { data: "data:application/pdf;base64," + btoa("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 200 100]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF") }; // 📄 Mini-PDF
+    if (msg.type === "fixkosten/beleg_get") return { data: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" }; // 📎 1×1-Pixel als Beleg
+    if (msg.type === "fixkosten/beleg_set") { const p = fake.data.posten.find((x) => x.id === msg.posten); p.beleg = { ts: Date.now(), size: msg.data.length, type: msg.data.startsWith("data:application/pdf") ? "pdf" : "jpeg" }; cb?.(JSON.parse(JSON.stringify(fake.data))); return p.beleg; }
+    if (msg.type === "fixkosten/beleg_delete") { const p = fake.data.posten.find((x) => x.id === msg.posten); delete p.beleg; cb?.(JSON.parse(JSON.stringify(fake.data))); return { ok: true }; }
     if (msg.type === "fixkosten/books") return { books: [{ id: "e1", title: "Fixkosten", primary: true }, { id: "e2", title: "Partnerin", primary: false }] };
     if (msg.type === "fixkosten/apply") {
       // wie Home Assistant: erst neuen Stand schicken, dann die Antwort

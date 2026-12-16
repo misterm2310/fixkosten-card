@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.7-beta.1";
+const FK_VERSION = "1.0.7-beta.2";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -44,9 +44,11 @@ const FK_GUIDE = [
   { icon: "storefront-outline", color: "#1e88e5", title: "Installieren und Updates (HACS / Marketplace)", text: `Fixkosten kommt über <b>HACS</b>. Ab <b>Home Assistant 2026.11</b> steckt HACS direkt in Home Assistant und heißt <b>Einstellungen → Marketplace</b>. Dort findest du Fixkosten, Updates und die Beta-Versionen – alles andere bleibt gleich.<br>Die kleinen <b>ⓘ</b> in ⚙️ klappen die Erklärung zu einem Schalter auf.` },
   { icon: "lock-outline", color: "#455a64", title: "Datenschutz", text: `Alles bleibt in <b>deinem</b> Home Assistant. Keine Cloud, kein Tracking, nichts geht ins Internet. IBANs stehen bewusst in keinem Sensor.` },
   { icon: "eye-outline", color: "#00897b", title: "Verlauf, Ansicht und Sparschwein", text: `<b>📜 Verlauf</b> (⚙️ → Daten): wer hat wann was geändert – abgehakt, Kontostand, Ausgaben, Töpfe … Die letzten 300 Einträge, ausschaltbar, Admins können ihn leeren.<br><b>👁️ Ansicht</b> (⚙️ → Ansicht, gilt für alle): Abschnitte wie Töpfe, Einnahmen oder Meine Konten ausblenden. <b>Beschriftungen</b> zeigen kurzen Text unter den Symbol-Knöpfen. <b>Ruhiger Modus</b> (nur dieses Gerät): gedämpfte Farben, nichts bewegt sich. In der Offline-App gibt es noch <b>Hell / Dunkel</b>.<br><b>🐷 Sparschwein</b> (⚙️ → Ansicht → Maskottchen): sitzt oben links und zeigt, wie es um dein Geld steht – fröhlich im Plus, skeptisch knapp über der Warngrenze, erschrocken im Minus. Sind alle Fixkosten abgehakt, hüpft es. Morgens gähnt es, ab 21 Uhr schläft es. Antippen = zurück zur Übersicht.` },
+  { icon: "trending-up", color: "#e53935", title: "Preis-Verlauf, Budgets und Belege", text: `<b>📈 Preis-Verlauf:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. 12 Monate lang steht am Posten „📈 +2,00 € seit …“ (billiger: grün 📉). Alle Änderungen siehst du im Formular, die Summe in 📊 Statistik → <b>„Teurer geworden“</b>. „Nur diesen Monat“ zählt nicht.<br><b>🎯 Budget je Schnellknopf:</b> ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Der Knopf zeigt dann „noch … €“ und einen Balken: grün, ab 80 % orange, drüber rot. Gezählt werden alle Ausgaben mit genau diesem Namen in diesem Monat. Ohne Budget steht klein, was du diesen Monat schon ausgegeben hast (z. B. „31,00 €“). Zu lang für den Knopf = Lauftext.<br><b>📎 Beleg (Foto oder PDF):</b> Unter „Bearbeiten“ einen Posten öffnen → „Foto oder PDF anhängen“. Fotos werden verkleinert, PDFs bleiben wie sie sind (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner <code>fixkosten_belege</code>, auch in der Sicherung). „📎 Beleg“ bzw. „📄 Beleg“ am Posten antippen = ansehen (PDF am PC in der Karte, am Handy über „PDF öffnen“). Geht nur mit Netz.` },
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.7-beta.2", "📈 <b>Preis-Erhöhungs-Melder:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. Am Posten steht dann z. B. „📈 +2,00 € seit Dez. 2026“ (billiger = grün 📉), im Formular der ganze Preis-Verlauf, und in der Statistik der neue Kasten <b>„Teurer geworden“</b> mit „so viel zahlst du jetzt mehr als vor einem Jahr“. · 🎯 <b>Budget je Schnellknopf:</b> In ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Dann zeigt der Knopf „noch 9 €“ und einen dünnen Balken (grün, ab 80 % orange, drüber rot), beim Drüberrutschen gibt's einen kurzen Hinweis. Ohne Budget steht klein, was du diesen Monat schon dafür ausgegeben hast (z. B. „31,00 €“). Passt der kleine Text nicht in den Knopf, läuft er als Lauftext durch. · 📎 <b>Beleg am Posten – Foto oder PDF:</b> Unter „Bearbeiten“ → Posten → „Foto oder PDF anhängen“ (Vertrag, Rechnung …). Fotos werden vorher verkleinert, PDFs kommen unverändert rein (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner fixkosten_belege) und ist über keine offene Adresse erreichbar. In der Übersicht steht „📎 Beleg“ (Foto) oder „📄 Beleg“ (PDF) am Posten – antippen = ansehen; PDFs am PC direkt in der Karte, am Handy über „PDF öffnen“. Geht nur mit Netz."],
   ["1.0.7-beta.1", "📅 <b>Nächste 30 Tage:</b> Neu im Reiter 📊 Statistik unter der Kurve – eine Liste, was in den nächsten 30 Tagen abgeht, mit Datum und Betrag, auch schon aus dem nächsten Monat. Unten steht die Summe und ungefähr, was danach noch auf dem Konto ist. Einnahmen stehen grün dazwischen (abschaltbar in ⚙️ → Rechnen &amp; Warnung), ganz ausblenden geht in ⚙️ → Ansicht. · ⏰ <b>Kündigungs-Wecker:</b> Beim Posten jetzt „Vertrag läuft bis“, „Kündigungsfrist“ und „Verlängert sich um“ eintragen. 30 Tage vor dem letzten Kündigungstag steht oben und am Posten „⏰ kündigen bis …“ – gegen die heimliche Verlängerung. Schon gekündigt? Haken bei „schon gekündigt“, dann zählt der Posten nach dem Laufzeit-Ende nicht mehr mit. Neuer Sensor „Bald kündigen“ für eigene Handy-Meldungen."],
   ["1.0.6", "🎉 <b>Offizielle Version 1.0.6:</b> Die Beta ist jetzt fest drin – danke fürs Testen! · 🔧 <b>Frische Werkzeuge im Hintergrund:</b> Die automatische Prüfung auf GitHub nutzt die neueste Version vom Node-Werkzeug (setup-node 7). In der Karte ändert sich nichts – nur die Technik dahinter bleibt aktuell."],
   ["1.0.6-beta.1", "🔧 <b>Frische Werkzeuge im Hintergrund:</b> Die automatische Prüfung auf GitHub nutzt jetzt die neueste Version vom Node-Werkzeug (setup-node 7, vorgeschlagen vom 🐶 Wachhund Dependabot). In der Karte ändert sich nichts – nur die Technik dahinter bleibt aktuell."],
@@ -374,6 +376,38 @@ const fkUntil = (u) => { const [y, m] = String(u || "").split("-"); return m ? `
 const fkDay = (ts) => new Date(ts).toLocaleDateString(fkLoc(), { day: "2-digit", month: "2-digit" });
 const gcol = (d, gid) => { const i = d.groups.findIndex((g) => g.id === gid); return i < 0 ? "#9e9e9e" : GROUP_COLORS[i % GROUP_COLORS.length]; };
 const ic = (name) => `<ha-icon icon="mdi:${name}"></ha-icon>`;
+// 📈 Preis-Verlauf: Was hat der Posten vor einem Jahr gekostet? Zählt nur dauerhafte Änderungen (Betrag unter „Bearbeiten“),
+// nicht „nur diesen Monat“. Ergebnis null = in den letzten 12 Monaten nichts geändert.
+const priceChange = (p, now = Date.now()) => {
+  const list = (p?.prices || []).filter((x) => x && Number(x.ts) >= now - 365 * 864e5);
+  if (!list.length) return null;
+  const before = Number(list[0].old) || 0, after = Number(p.amount) || 0, diff = Math.round((after - before) * 100) / 100;
+  if (!before || !diff) return null;
+  return { before, after, diff, pct: Math.round((diff / before) * 100), ts: Number(list[list.length - 1].ts) };
+};
+// 🎯 Budget je Schnellknopf: Limit im Monat und was mit dem Namen diesen Monat schon ausgegeben wurde
+const qbudOf = (d, q) => Number(d.settings?.quick_budgets?.[String(q || "").trim().toLowerCase()]) || 0;
+const qspentOf = (d, q) => { const k = String(q || "").trim().toLowerCase(); return (d.bookings || []).filter((b) => b.month === d.month && String(b.name || "").trim().toLowerCase() === k).reduce((a, b) => a + (Number(b.amount) || 0), 0); };
+// 📎 Foto vor dem Hochladen verkleinern (lange Seite max. 1600 px, JPEG) – schont Speicher und Fire TV
+const FK_PDF_MAX = 2_900_000; // 📄 PDF kommt unverändert rein – größer passt nicht durch eine Home-Assistant-Nachricht
+const fkSize = (n) => (Number(n) >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", FK_MONEY.dec)} MB` : `${Math.max(1, Math.round((Number(n) || 0) / 1e3))} KB`);
+const fkIsPdf = (file) => file?.type === "application/pdf" || /\.pdf$/i.test(file?.name || "");
+const fkReadDataUrl = (file) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^;,]*/, "data:application/pdf")); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+// 📄 data-URL → Blob-Adresse (Browser zeigen PDFs aus data: nicht an)
+const fkBlobUrl = (dataUrl) => { const [h, b64] = dataUrl.split(","), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u], { type: h.slice(5, h.indexOf(";")) })); };
+async function fkShrinkPhoto(file, max = 1600) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); // durchsichtige PNGs bekommen weißes Papier
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  let q = 0.82, url = c.toDataURL("image/jpeg", q);
+  while (url.length > 2_800_000 && q > 0.4) { q -= 0.15; url = c.toDataURL("image/jpeg", q); }
+  return url;
+}
 
 const FK_EMOJI_ICONS = {
   "🏷": "mdi:tag-outline", "✏": "mdi:pencil-outline", "✍": "mdi:account-edit-outline", "📷": "mdi:camera-outline", "📖": "mdi:book-open-variant", "➕": "mdi:plus",
@@ -822,6 +856,36 @@ input.swchk:checked::after { left:20px; }
 .chip[style*="--qc"] { border-color:var(--qc); color:var(--qc); font-weight:500; }
 .chip.on[style*="--qc"] { background:var(--qc); border-color:var(--qc); color:#fff; }
 .chip ha-icon { --mdc-icon-size:18px; margin:-2px 4px 0 -4px; }
+/* 🎯 Budget-Balken unten im Schnellknopf + „noch 9 €“ */
+.chip.bud { position:relative; overflow:hidden; padding-bottom:9px; }
+.chip.bud .bbar { position:absolute; left:0; bottom:0; height:4px; width:var(--bw); background:var(--bc); border-radius:0 3px 3px 0; }
+.chip.bud small, .chip.spent small { display:block; font-size:.72em; font-weight:600; line-height:1.1; opacity:.85; width:0; min-width:100%; overflow:hidden; white-space:nowrap; } /* macht den Knopf nie breiter als sein Name */
+.chip small > span { display:inline-block; }
+.chip small.run > span { padding-left:100%; animation:fkrun var(--rt, 6s) linear infinite; } /* 🏃 zu lang = Lauftext */
+@keyframes fkrun { to { transform:translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .chip small.run > span { animation:none; padding-left:0; } .chip small.run { text-overflow:ellipsis; } }
+.chip.spent { padding-bottom:5px; }
+.chip.on.spent small { color:#fff; }
+.chip.bud.over small { color:#e53935; opacity:1; }
+.chip.on.bud small { color:#fff; }
+/* 📈 Preis teurer / billiger */
+.tag.up { color:#c62828; background:color-mix(in srgb, #e53935 14%, transparent); font-weight:600; }
+.tag.down { color:#2e7d32; background:color-mix(in srgb, #43a047 14%, transparent); font-weight:600; }
+.tag.click { cursor:pointer; text-decoration:underline dotted; }
+.pricelist { margin:2px 0 0; padding-left:18px; }
+.belegbox { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.belegbox input[type=file] { display:none; }
+.f .wide { grid-column:1 / -1; }
+.f label.btn { flex-direction:row; font-size:.9em; color:var(--primary-text-color); gap:6px; }
+.belegbox { margin-top:4px; }
+.belegbox label.btn { cursor:pointer; }
+/* 📎 Beleg-Foto groß ansehen */
+.belegview { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.82); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:10px; }
+.belegview img { max-width:100%; max-height:calc(100% - 70px); border-radius:8px; background:#fff; }
+.belegview .bvpdf { width:min(900px, 100%); flex:1; min-height:0; border:0; border-radius:8px; background:#fff; }
+.belegview a.btn { text-decoration:none; }
+.belegview .bvtitle { color:#fff; font-weight:600; }
+.belegview .btn { background:#fff; color:#222; }
 /* ⚡ Schnellknöpfe-Liste wie die Kategorien der Einkaufsliste */
 .srow { display:flex; align-items:center; gap:6px; margin:5px 0; }
 .srow input.grow { flex:1; min-width:80px; }
@@ -1337,6 +1401,7 @@ class FixkostenCard extends HTMLElement {
     }
     this.shadowRoot.innerHTML = `<style>${CSS}</style>${top}<ha-card>${body}</ha-card>
       <div class="foot"><button class="${this._view === "guide" ? "on" : ""}" data-a="tab" data-v="${this._view === "guide" ? "home" : "guide"}">${ic("book-open-page-variant-outline")}<span>Anleitung</span></button></div>
+      ${this._belegView ? `<div class="belegview" data-a="belegclose" data-v="bg" role="dialog" aria-label="Beleg-Foto"><div class="bvtitle">${this._belegView.pdf ? "📄" : "📎"} ${esc(this._belegView.name)}</div>${!this._belegView.src ? `<div class="bvtitle">⏳ Lade …</div>` : this._belegView.pdf ? `${matchMedia("(hover:hover) and (pointer:fine)").matches ? `<iframe class="bvpdf" src="${this._belegView.url}" title="Beleg-PDF"></iframe>` : ""}<a class="btn" href="${this._belegView.url}" target="_blank" rel="noopener" download="${esc(String(this._belegView.name).replace(/[^\p{L}\p{N} _-]/gu, "") || "Beleg")}.pdf">${ic("file-pdf-box")}PDF öffnen</a>` : `<img src="${this._belegView.src}" alt="Beleg-Foto">`}<button class="btn" data-a="belegclose">${ic("close")}Schließen</button></div>` : ""}
       ${this._undo ? `<div class="undobar" role="status"><span class="ut">${esc(this._undo.label)}</span><button class="ub" data-a="undo">↩️ Rückgängig</button></div>` : ""}`;
     if (FK_LANG !== "de" && FK_DICT) { // 🌍 erst übersetzen, dann Emojis zu Symbolen machen
       try { fkCollectUser(this._data); if (this._config?.title && this._config.title !== "Fixkosten") FK_USER.add(fkNorm(this._config.title)); fkTranslateTree(this.shadowRoot); } catch (_) { /* dann eben Deutsch */ }
@@ -1344,10 +1409,20 @@ class FixkostenCard extends HTMLElement {
     try { this._helpify(); } catch (_) { /* ⓘ ist nur Komfort */ }
     if (!window.__fkNoIcons) try { fkIconizeTree(this.shadowRoot); } catch (_) { /* Symbole sind nur Deko */ } // (__fkNoIcons nur für den Text-Sammler der Tests)
     this._bind();
+    this._tickers();
     FK_CARDS.add(this);
     try { window.dispatchEvent(new CustomEvent("fixkosten-nav")); } catch (_) { /* egal */ }
   }
 
+  // 🏃 Kleiner Text unter einem Schnellknopf passt nicht? Dann läuft er durch (Tempo nach Länge, nur wenn nötig – schont den Fire TV)
+  _tickers() {
+    for (const sm of this.shadowRoot.querySelectorAll(".chip small")) {
+      const sp = sm.firstElementChild;
+      if (!sp || sp.scrollWidth <= sm.clientWidth + 1) continue;
+      sm.classList.add("run");
+      sm.style.setProperty("--rt", `${Math.max(4, Math.round((sp.scrollWidth + sm.clientWidth) / 25))}s`);
+    }
+  }
   // ↩️ Zurück-Taste am Handy: ist die Karte gerade auf ihrer Startseite? Sonst geht „Zurück“ einen Schritt zurück.
   fixkostenIsRoot() { return !this._pad && !this._open && !["set", "guide", "konto"].includes(this._view); }
   fixkostenBack() {
@@ -1415,7 +1490,14 @@ class FixkostenCard extends HTMLElement {
     if (show("ausgaben")) {
     const bOpen = !this._openSec.has("ausgaben_zu"); // 💳 Standard offen – zugeklappt verschwindet nur die Liste, Schnellknöpfe + Eingabe bleiben
     h += `<div class="ghead click" data-a="sec" data-v="ausgaben_zu"><span class="gdot" style="--gc:#ff9800">${ic("credit-card-outline")}</span><span>Ausgaben</span><span class="n">noch nicht abgebucht · ${this._m(-s.bookings_open)}${!bOpen && openBookings.length ? ` · ${openBookings.length}` : ""}</span><span class="chev">${ic(bOpen ? "chevron-up" : "chevron-down")}</span></div>`;
-    h += `<div class="quick">${quick.map((q) => `<button class="chip ${this._quickName === q ? "on" : ""}" style="--qc:${qcolOf(d, q)}" data-a="quick" data-v="${esc(q)}">${qiconOf(d, q) ? `<ha-icon icon="${esc(qiconOf(d, q))}"></ha-icon>` : ""}${esc(q)}</button>`).join("")}</div>
+    const qchip = (q) => { // 🎯 mit Budget: dünner Balken unten + „noch 9 €“ (rot, wenn drüber)
+      // ohne Budget: nur „31,00 €“ (bei 0 € gar nichts) – Marco 16.12. Zu lang für den Knopf = Lauftext (_tickers)
+      const bud = qbudOf(d, q), sp = qspentOf(d, q), over = bud && sp > bud, pct = bud ? Math.min(100, Math.round((sp / bud) * 100)) : 0;
+      const col = over ? "#e53935" : pct >= 80 ? "#fb8c00" : "#43a047", sub = bud || sp > 0;
+      const small = bud ? (over ? `${esc(money(sp - bud))} drüber` : `noch ${esc(money(bud - sp))}`) : sp > 0 ? esc(money(sp)) : "";
+      return `<button class="chip ${this._quickName === q ? "on" : ""} ${bud ? "bud" : sub ? "spent" : ""} ${over ? "over" : ""}" style="--qc:${qcolOf(d, q)}${bud ? `;--bw:${pct}%;--bc:${col}` : ""}" data-a="quick" data-v="${esc(q)}" ${bud ? `title="${esc(`${money(sp)} von ${money(bud)} diesen Monat`)}"` : ""}>${qiconOf(d, q) ? `<ha-icon icon="${esc(qiconOf(d, q))}"></ha-icon>` : ""}${esc(q)}${sub ? `<small class="${this._hidden ? "hidden-amt" : ""}" ${bud ? "" : `title="${esc(`${money(sp)} diesen Monat`)}"`}><span>${small}</span></small>` : ""}${bud ? `<i class="bbar"></i>` : ""}</button>`;
+    };
+    h += `<div class="quick">${quick.map(qchip).join("")}</div>
       <form class="add" data-a="booking"><input name="name" placeholder="Wofür? z. B. Bäckerei" value="${esc(this._quickName || "")}" autocomplete="off">
       <input name="amount" class="amount" placeholder="${money(0)}" inputmode="decimal" autocomplete="off" value="${esc(this._prefAmount || "")}"><button class="addbtn" type="submit" title="Eintragen">${ic("plus")}</button></form>`;
     if (bOpen) h += openBookings.length ? openBookings.map((b) => { const lb = lateB.find((x) => x.id === b.id); return (`<div class="item click ${lb ? "late" : ""}" style="--cc:${qcol(d, b.name) || "#ff9800"}" data-a="open" data-k="booking" data-id="${esc(b.id)}" title="Antippen = ändern"><button class="chk" data-a="clear" data-id="${esc(b.id)}" title="Antippen, wenn es auf dem Konto abgebucht ist" aria-label="abgebucht"></button><div class="n"><b>${esc(b.name)}</b><div class="meta"><span class="tag">${new Date(b.ts).toLocaleDateString(fkLoc(), { weekday: "short", day: "2-digit", month: "2-digit" })}</span>${lb ? `<span class="tag late" title="Seit ${lb.days} Tagen nicht abgebucht – vergessen zu haken oder hat die Bank nicht abgebucht?">⚠️ seit ${lb.days} Tagen offen</span>` : ""}${b.by && multiBy ? `<span class="tag">${esc(b.by)}</span>` : ""}${this._queue.some((o) => o.op_id === b.id) ? `<span class="tag wait">⏳ wartet</span>` : ""}</div></div>
@@ -1512,6 +1594,9 @@ class FixkostenCard extends HTMLElement {
     const cTag = p.cancelled && p.contract_end ? `<span class="tag" translate="no" title="${fkL("Schon gekündigt – nach dem Laufzeit-Ende zählt der Posten nicht mehr", "Already cancelled – after the end of the term the item stops counting")}">✂️ ${fkL("gekündigt zum", "cancelled as of")} ${esc(fkDmy(p.contract_end))}</span>`
       : cSoon ? `<span class="tag late" translate="no" title="${fkL(`Läuft bis ${esc(fkDmy(ci.end))} – sonst verlängert er sich`, `Runs until ${esc(fkDmy(ci.end))} – otherwise it renews`)}">⏰ ${fkL("kündigen bis", "cancel by")} ${esc(fkDmy(ci.deadline))}</span>`
       : ci ? `<span class="tag" translate="no" title="${fkL("Läuft bis", "Runs until")} ${esc(fkDmy(ci.end))}">📄 ${fkL("kündbar bis", "cancellable until")} ${esc(fkDmy(ci.deadline))}</span>` : "";
+    const pc = paused ? null : priceChange(p); // 📈 teurer/billiger in den letzten 12 Monaten
+    const pcTag = pc ? `<span class="tag ${pc.diff > 0 ? "up" : "down"} ${this._hidden ? "hidden-amt" : ""}" title="${esc(`Vorher ${money(pc.before)}, jetzt ${money(pc.after)} (${pc.diff > 0 ? "+" : ""}${pc.pct} %)`)}">${pc.diff > 0 ? "📈 +" : "📉 −"}${esc(money(Math.abs(pc.diff)))} seit ${esc(new Date(pc.ts).toLocaleDateString(fkLoc(), { month: "short", year: "numeric" }))}</span>` : "";
+    const belegTag = p.beleg ? (p.beleg.type === "pdf" ? `<span class="tag click" data-a="beleg" data-id="${esc(p.id)}" title="Beleg-PDF ansehen">📄 Beleg</span>` : `<span class="tag click" data-a="beleg" data-id="${esc(p.id)}" title="Beleg-Foto ansehen">📎 Beleg</span>`) : "";
     const mpForm = () => { // 💶 Preis nur für diesen Monat – klappt UNTER der Zeile auf, die Zeile bleibt stehen (wie in der Einkaufsliste)
       return `<form class="edit potbox" data-a="mpsave" data-id="${esc(p.id)}" style="--cc:${gcol(d, p.group)}"><div class="pothead" data-a="cancel" title="Zuklappen">Normal ${this._m(p.amount)}</div>
         <div class="potrow set${special != null ? " mp3" : ""}"><span class="potlbl">Nur im ${esc(mon)}</span><input name="amount" class="amount" inputmode="decimal" autocomplete="off" aria-label="Preis nur diesen Monat" value="${numDe(pamt(d, p))}"><button class="iconbtn potbtn okbtn" type="submit" title="Preis nur für diesen Monat speichern" aria-label="speichern">${ic("check-bold")}${this._lb("speichern")}</button>${special != null ? `<button type="button" class="iconbtn potbtn" data-a="mpreset" data-id="${esc(p.id)}" title="Wieder normaler Preis" aria-label="normaler Preis">${ic("restore")}${this._lb("normal")}</button>` : ""}<button type="button" class="iconbtn potbtn" data-a="cancel" title="Abbrechen" aria-label="Abbrechen">${ic("close")}${this._lb("abbrechen")}</button></div>
@@ -1519,7 +1604,7 @@ class FixkostenCard extends HTMLElement {
         <div class="btnrow">${skipped ? `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="0">${ic("restore")}Doch abbuchen</button>` : `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="1">${ic("skip-next")}Diesen Monat aussetzen</button>`}</div></form>`;
     };
     return `<div class="item ${on ? "done" : ""} ${mpOpen ? "opened" : ""} ${paused ? "paused" : ""} ${late ? "late" : ""} ${cSoon ? "cancel" : ""}" style="--cc:${late || cSoon ? "#fb8c00" : gcol(d, p.group)}">${paused ? `<span class="chk on" title="pausiert – zählt nicht mit">${ic("pause")}</span>` : skipped ? `<span class="chk on" title="diesen Monat ausgesetzt – zählt nicht mit">${ic("skip-next")}</span>` : `<button class="chk ${on ? "on" : ""}" data-a="paid" data-id="${esc(p.id)}" aria-label="abhaken">${on ? ic("check") : ""}</button>`}
-      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${p.day}.</span>` : ""}${late ? `<span class="tag late" title="Seit dem ${p.day}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
+      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${p.day}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${p.day}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
       <div class="amt ${paused ? "" : "click"}" ${paused ? "" : `data-a="mprice" data-id="${esc(p.id)}" title="Antippen = Preis nur für diesen Monat ändern"`}>${this._m(-pamt(d, p), "neg")}</div></div>${mpOpen ? mpForm() : ""}`;
   }
   // 💳 „noch 3 Raten“ / „letzte Rate“ / „abbezahlt 🎉“
@@ -1600,10 +1685,12 @@ class FixkostenCard extends HTMLElement {
         <div class="storehead" style="--sc:${qcolOf(d, sel)}"><ha-icon icon="${esc(icOf(sel))}"></ha-icon><b>${esc(sel)}</b></div>
         <div class="srow"><input type="color" data-a="qcolor" data-v="${esc(k)}" value="${qcolOf(d, sel)}" title="Farbe"><input class="grow" data-a="qrename" data-v="${esc(sel)}" value="${esc(sel)}" maxlength="30" placeholder="Name, z. B. Bäckerei" title="Name"><button class="iconbtn" data-a="qdel" data-v="${esc(sel)}" title="Löschen">${ic("trash-can-outline")}</button></div>
         ${own ? `<div class="btnrow"><button class="btn" data-a="qcolreset" data-v="${esc(k)}">${ic("restore")}Wieder automatische Farbe</button></div>` : ""}
+        <p class="small" style="margin-top:10px"><b>🎯 Budget im Monat</b> (leer = keins) – dann zeigt der Knopf „noch … €“ und einen Balken:</p>
+        <div class="srow"><input class="grow amount" data-a="qbudget" data-v="${esc(k)}" inputmode="decimal" autocomplete="off" placeholder="z. B. 40" value="${qbudOf(d, sel) ? numDe(qbudOf(d, sel)) : ""}" aria-label="Budget im Monat"></div>
         <p class="small" style="margin-top:10px"><b>Symbol</b> – antippen zum Wählen:</p>
         <div class="qicons"><button class="qic ${cur ? "" : "on"}" data-a="qicon" data-v="${esc(k)}" data-i="" title="Kein Symbol">${ic("close")}</button>${QUICK_ICONS.map((n) => `<button class="qic ${cur === "mdi:" + n ? "on" : ""}" data-a="qicon" data-v="${esc(k)}" data-i="mdi:${n}" title="${n}">${ic(n)}</button>`).join("")}</div>
         <div class="btnrow end"><button class="btn main" data-a="qback">${ic("check")}Fertig</button></div>
-        <p class="small">Name, Farbe und Symbol ändern, 🗑️ löscht den Knopf (mit Rückgängig). Ausgaben mit dem alten Namen behalten ihren Namen.</p>`;
+        <p class="small">Name, Farbe, Symbol und Budget ändern, 🗑️ löscht den Knopf (mit Rückgängig). Ausgaben mit dem alten Namen behalten ihren Namen.</p>`;
     }
     return `
         <p class="small">Die Knöpfe über „Wofür?“ bei den Ausgaben – genau wie die Kategorien der Einkaufsliste.</p>
@@ -1690,6 +1777,14 @@ class FixkostenCard extends HTMLElement {
       f.push(`<label>Verlängert sich um (Monate, 0 = gar nicht)<input name="renew" type="number" min="0" max="36" inputmode="numeric" placeholder="12" value="${it.renew ?? ""}"></label>`);
       f.push(`<label class="wide" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" class="swchk" name="cancelled" ${it.cancelled ? "checked" : ""}> schon gekündigt (kein Wecker, nach dem Laufzeit-Ende zählt er nicht mehr)</label>`);
       f.push(`<label>Zahlart<select name="pay">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${k === (it.pay || "keine") ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>`);
+      if (it.prices?.length) { // 📈 Preis-Verlauf (neueste oben)
+        f.push(`<div class="wide small"><b>📈 Preis-Verlauf</b><ul class="pricelist">${[...it.prices].reverse().map((x) => `<li>${esc(new Date(x.ts).toLocaleDateString(fkLoc(), { day: "2-digit", month: "2-digit", year: "numeric" }))}: ${this._m(x.old)} → ${this._m(x.new)}</li>`).join("")}</ul></div>`);
+      }
+      // 📎 Beleg als Foto oder 📄 PDF (Vertrag, Rechnung …) – geht nur mit Netz
+      f.push(isNew ? `<div class="wide small">📎 Beleg: erst speichern, dann hier ein Foto oder PDF anhängen.</div>`
+        : `<div class="wide"><div class="small"><b>📎 Beleg</b> (Foto oder PDF: Vertrag, Rechnung …)${it.beleg?.type === "pdf" ? ` · 📄 PDF, ${esc(fkSize(it.beleg.size))}` : ""}</div><div class="belegbox">${it.beleg ? `<button type="button" class="btn" data-a="beleg" data-id="${esc(it.id)}">${ic(it.beleg.type === "pdf" ? "file-pdf-box" : "image-outline")}Ansehen</button>` : ""}
+          <label class="btn">${ic(it.beleg ? "camera-retake-outline" : "paperclip")}${it.beleg ? "Ersetzen" : "Foto oder PDF anhängen"}<input type="file" accept="image/*,application/pdf,.pdf" data-a="belegfile" data-id="${esc(it.id)}"></label>
+          ${it.beleg ? `<button type="button" class="btn" data-a="belegdel" data-id="${esc(it.id)}">${ic("delete-outline")}Entfernen</button>` : ""}${this._belegBusy === it.id ? `<span class="small">⏳ lädt hoch …</span>` : ""}</div></div>`);
     }
     if (kind === "einnahme") f.push(`<label>Datum / Info<input name="date" value="${esc(it.date || "")}" placeholder="z. B. 30.01.2026"></label>`);
     if (kind === "stand") { const t = it.updated ? new Date(it.updated) : new Date(), iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; f.push(`<label>Datum<input name="date" type="date" value="${iso}"></label>`); } // 📅 Datum änderbar (Marco)
@@ -1757,6 +1852,16 @@ class FixkostenCard extends HTMLElement {
         <div class="sharebar"><i style="width:${Math.min(100, share)}%;background:${col}"></i></div>
         <p class="small">${share <= 50 ? L("😎 Entspannt – da bleibt Luft.", "😎 Relaxed – there’s room left.") : share <= 70 ? L("😐 Geht, aber viel Spielraum ist nicht.", "😐 Okay, but there isn’t much leeway.") : L("😱 Puh, das ist eng.", "😱 Phew, that’s tight.")}</p>
         ${help(`Fixkosten geteilt durch Einnahmen (${hist.length ? "Durchschnitt der fertigen Monate" : "Stand des laufenden Monats"}). Bis 50 % ist entspannt, bis 70 % geht es noch, darüber wird es eng.`, `Fixed costs divided by income (${hist.length ? "average of the finished months" : "as of the current month"}). Up to 50 % is relaxed, up to 70 % is okay, above that it gets tight.`)}</div>`;
+    }
+    { // 📈 Teurer geworden: Posten, deren Preis sich in den letzten 12 Monaten dauerhaft geändert hat (wie Rocket Money, nur ohne Bank)
+      const ch = d.posten.filter((p) => p.active !== false).map((p) => ({ p, c: priceChange(p) })).filter((x) => x.c).sort((a, b) => b.c.diff - a.c.diff);
+      const up = ch.filter((x) => x.c.diff > 0), plus = ch.reduce((a, x) => a + x.c.diff * ((x.p.months || []).length || 12) / 12, 0);
+      h += `<div class="sec">${head("trending-up", "#e53935", L("Teurer geworden", "Got more expensive"))}
+        ${ch.length ? `${ch.map((x) => `<div class="item" style="--cc:${x.c.diff > 0 ? "#e53935" : "#43a047"}"><div class="n"><b>${esc(x.p.name)}</b><div class="meta"><span class="tag">${esc(new Date(x.c.ts).toLocaleDateString(fkLoc(), { day: "2-digit", month: "2-digit", year: "numeric" }))}</span><span class="tag">${this._m(x.c.before)} → ${this._m(x.c.after)}</span></div></div><div class="amt"><span class="tag ${x.c.diff > 0 ? "up" : "down"}">${x.c.diff > 0 ? "+" : ""}${x.c.pct} %</span></div></div>`).join("")}
+          <p class="share">${plus > 0 ? L(`Zusammen zahlst du jetzt <b style="color:#e53935">${this._m(plus)}</b> im Monat mehr als vor einem Jahr – das sind <b style="color:#e53935">${this._m(plus * 12)}</b> im Jahr.`, `Altogether you now pay <b style="color:#e53935">${this._m(plus)}</b> more per month than a year ago – that is <b style="color:#e53935">${this._m(plus * 12)}</b> per year.`) : L(`Zusammen zahlst du jetzt <b style="color:#43a047">${this._m(-plus)}</b> im Monat weniger als vor einem Jahr. 🎉`, `Altogether you now pay <b style="color:#43a047">${this._m(-plus)}</b> less per month than a year ago. 🎉`)}</p>
+          ${up.length ? `<p class="small">${L("💡 Lohnt sich ein Anruf? Manchmal gibt es den alten Preis zurück, wenn man mit Kündigen droht.", "💡 Worth a call? Sometimes you get the old price back if you threaten to cancel.")}</p>` : ""}`
+        : `<p class="okmsg">${L("😎 In den letzten 12 Monaten ist nichts teurer geworden.", "😎 Nothing got more expensive in the last 12 months.")}</p>`}
+        ${help("Sobald du unter „Bearbeiten“ den Betrag eines Postens änderst, merkt sich die Karte den alten Preis. Hier steht alles, was sich in den letzten 12 Monaten geändert hat. „Nur diesen Monat“ zählt nicht. Posten nur in bestimmten Monaten werden aufs Jahr umgerechnet.", "As soon as you change an item’s amount under “Edit”, the card remembers the old price. Everything that changed in the last 12 months is listed here. “This month only” does not count. Items only in certain months are spread over the year.")}</div>`;
     }
     h += `<div class="sec">${head("chart-bar", "#e91e63", L("Monat für Monat", "Month by month"))}${this._histView(d)}
       ${help("Balken links: <b>rot</b> = Fixkosten, <b>orange</b> = Ausgaben (zusammen „Ausgegeben“). Balken rechts: <b>grün</b> = Eingenommen. <b>Übrig</b> = „Verfügbar“ am Monatsende. Der Monat mit * läuft noch.", "Left bar: <b>red</b> = fixed costs, <b>orange</b> = expenses (together “Spent”). Right bar: <b>green</b> = taken in. <b>Left</b> = “Available” at the end of the month. The month with * is still running.")}</div>`;
@@ -2279,18 +2384,51 @@ class FixkostenCard extends HTMLElement {
       const old = el.dataset.v, nu = el.value.trim().slice(0, 30), list = [...(d.settings.quick || [])];
       if (!nu || nu === old) { el.value = old; return; }
       if (list.some((q) => q.toLowerCase() === nu.toLowerCase() && q !== old)) { this._toast("Den Knopf gibt es schon"); el.value = old; return; }
-      const ko = old.toLowerCase(), kn = nu.toLowerCase(), cols = { ...(d.settings.quick_colors || {}) }, ics = { ...(d.settings.quick_icons || {}) };
-      if (ko !== kn) { if (cols[ko]) { cols[kn] = cols[ko]; delete cols[ko]; } if (ics[ko]) { ics[kn] = ics[ko]; delete ics[ko]; } }
+      const ko = old.toLowerCase(), kn = nu.toLowerCase(), cols = { ...(d.settings.quick_colors || {}) }, ics = { ...(d.settings.quick_icons || {}) }, buds = { ...(d.settings.quick_budgets || {}) };
+      if (ko !== kn) { if (cols[ko]) { cols[kn] = cols[ko]; delete cols[ko]; } if (ics[ko]) { ics[kn] = ics[ko]; delete ics[ko]; } if (buds[ko]) { buds[kn] = buds[ko]; delete buds[ko]; } }
       this._qSel = nu;
-      this._quickSave(list.map((q) => (q === old ? nu : q)), { quick_colors: cols, quick_icons: ics });
+      this._quickSave(list.map((q) => (q === old ? nu : q)), { quick_colors: cols, quick_icons: ics, quick_budgets: buds });
     }
     else if (a === "qdel") {
-      const name = el.dataset.v, old = { quick: [...(d.settings.quick || [])], quick_colors: { ...(d.settings.quick_colors || {}) }, quick_icons: { ...(d.settings.quick_icons || {}) } };
+      const name = el.dataset.v, old = { quick: [...(d.settings.quick || [])], quick_colors: { ...(d.settings.quick_colors || {}) }, quick_icons: { ...(d.settings.quick_icons || {}) }, quick_budgets: { ...(d.settings.quick_budgets || {}) } };
       this._qSel = null;
       this._quickSave(old.quick.filter((q) => q !== name));
       clearTimeout(this._undoT);
       this._undo = { label: `🗑️ Schnellknopf weg: „${name}“`, op: { type: "settings", settings: old } };
       this._undoT = setTimeout(() => { this._undo = null; this._force = true; this._render(); }, 8000);
+    }
+    else if (a === "qbudget") { // 🎯 Budget je Schnellknopf (leer/0 = keins)
+      const v = String(el.value || "").trim(), n = v ? parseMoney(v) : 0, buds = { ...(d.settings.quick_budgets || {}) };
+      if (v && (Number.isNaN(n) || n < 0)) { this._toast("Bitte einen Betrag eintippen"); return; }
+      if (n > 0) buds[el.dataset.v] = n; else delete buds[el.dataset.v];
+      this._send({ type: "settings", settings: { quick_budgets: buds } });
+      this._toast(n > 0 ? `🎯 Budget ${money(n)} im Monat` : "🎯 Kein Budget mehr");
+    }
+    else if (a === "beleg") { // 📎 Foto groß ansehen (holt es übers Netz, merkt es sich bis zum Neuladen)
+      const p = d.posten.find((x) => x.id === id); if (!p?.beleg) return;
+      const key = id + ":" + p.beleg.ts;
+      this._belegView = { id, name: p.name, pdf: p.beleg.type === "pdf", src: this._belegCache?.[key] || null };
+      if (this._belegView.src && this._belegView.pdf) this._belegView.url = fkBlobUrl(this._belegView.src);
+      redraw();
+      if (!this._belegView.src) this._hass.callWS({ type: "fixkosten/beleg_get", posten: id, ...this._bk() }).then((r) => {
+        this._belegCache = { [key]: r.data }; // nur das letzte merken (Fotos sind groß)
+        if (this._belegView?.id === id) { this._belegView.src = r.data; if (this._belegView.pdf) this._belegView.url = fkBlobUrl(r.data); this._force = true; this._render(); }
+      }, (err) => { this._belegView = null; this._force = true; this._render(); this._toast(navigator.onLine === false ? "📴 Belege gehen nur mit Netz" : "⚠️ " + (err?.message || "Beleg nicht da")); });
+    }
+    else if (a === "belegclose") { if (this._belegView?.url) URL.revokeObjectURL(this._belegView.url); this._belegView = null; redraw(); }
+    else if (a === "belegfile") { // 📎 Foto anhängen / ersetzen
+      const file = el.files?.[0]; if (!file) return;
+      const pdf = fkIsPdf(file);
+      if (!pdf && !/^image\//.test(file.type)) { this._toast("📎 Bitte ein Foto oder eine PDF wählen"); return; }
+      if (pdf && file.size > FK_PDF_MAX) { this._toast(`📄 Die PDF ist zu groß (${fkSize(file.size)}) – höchstens ${fkSize(FK_PDF_MAX)}. Tipp: Seiten einzeln als Foto.`); return; }
+      this._belegBusy = id; this._force = true; this._render();
+      (pdf ? fkReadDataUrl(file) : fkShrinkPhoto(file)).then((url) => this._hass.callWS({ type: "fixkosten/beleg_set", posten: id, data: url, ...this._bk() }))
+        .then(() => this._toast(pdf ? "📄 PDF gespeichert" : "📎 Foto gespeichert"), (err) => this._toast(navigator.onLine === false ? "📴 Belege gehen nur mit Netz" : "⚠️ " + (err?.message || "Das ging nicht")))
+        .finally(() => { this._belegBusy = null; this._force = true; this._render(); });
+    }
+    else if (a === "belegdel") {
+      if (!fkConfirm("Beleg wirklich entfernen? Das geht nicht rückgängig.")) return;
+      this._hass.callWS({ type: "fixkosten/beleg_delete", posten: id, ...this._bk() }).then(() => this._toast("🗑️ Beleg entfernt"), () => this._toast("📴 Geht nur mit Netz"));
     }
     else if (a === "qcolreset") { const c = { ...(d.settings.quick_colors || {}) }; delete c[el.dataset.v]; this._send({ type: "settings", settings: { quick_colors: c } }); }
     else if (a === "hide") { this._hidden = !this._hidden; store.put(HKEY, this._hidden); redraw(); }
@@ -2439,7 +2577,9 @@ class FixkostenCard extends HTMLElement {
       this.shadowRoot.activeElement?.blur();
       this._force = true;
       const name = (data.name || "").trim() || "Ausgabe";
+      const bud = qbudOf(this._data, name), before = bud ? qspentOf(this._data, name) : 0;
       this._send({ type: "booking_add", name, amount });
+      if (bud && before <= bud && before + amount > bud) this._toast(`🎯 ${name}: Budget von ${money(bud)} ist jetzt überschritten`); // nur beim Drüberrutschen, nicht jedes Mal
       return;
     }
     if (a === "standadd") { // ➕ offener Stand direkt aus der Übersicht (wie eine Ausgabe)

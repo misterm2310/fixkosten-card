@@ -18,7 +18,8 @@ One click opens it right in your Home Assistant: [![Open in HACS](https://my.hom
 
 - 💰 **Available** = balance − open fixed costs − payments not yet debited.
 - 📋 **Fixed costs in groups** like "from the 1st" and "from the 15th" – collapsible, tick them off when debited. Different price just this month? Tap the amount.
-- 💳 **Payments** via quick buttons ("bakery 5.75") – subtracted immediately.
+- 💳 **Payments** via quick buttons ("bakery 5.75") – subtracted immediately. 🎯 Optional **monthly budget** per button ("9 € left").
+- 📈 **Price-increase spotter:** if an item gets more expensive it shows "📈 +2.00 € since …". 📎 **Receipt as photo or PDF** (contract, invoice) right on the item.
 - 🧮 **Calculator** at the top of the card, result straight into a payment or the balance. 💡 Button to keep the screen on.
 - 🐷 **Pots**, 🧾 **open balances**, 🏦 **IBAN list** to copy, 💵 **income** as info.
 - 📱 **Offline app** with fingerprint lock and 🔒 **PIN lock** for the settings.
@@ -50,6 +51,9 @@ One click opens it right in your Home Assistant: [![Open in HACS](https://my.hom
 | 📈 **Account this month** | At the very top of the 📊 Statistics tab: the balance day by day – solid = how it was (the card saves the balance every day), dashed = what is still coming (open payments today, open fixed costs on their day), dot = tightest day. Ends at "Available" |
 | 📅 **Next 30 days** | In the 📊 Statistics tab below the curve: a list of what goes out in the next 30 days (date · item · amount), including next month (saved price, "Only in these months" and "Instalments until" count). At the bottom the total and roughly the balance afterwards. Income is shown in green in between if its date has a day (e.g. "on the 1."). Last cancellation days are listed with ⏰ |
 | ⏰ **Cancellation alarm** | On an item enter "Contract runs until", "Notice period" (months) and "Renews by" (default 12 months). The item shows "📄 cancellable until …", and 30 days before the last cancellation day the card shows **"⏰ cancel by …"** at the top and on the item. Missed = the contract renews and the alarm starts over. Tick **"already cancelled"** = no alarm, and after the end of the term the item stops counting. Sensor `sensor.fixkosten_bald_kuendigen` for your own notifications |
+| 📈 **Price history** | If you change an item's amount under "Edit", the card remembers the old price (the last 12 changes). For 12 months the item shows **"📈 +2.00 € since …"** (cheaper: green 📉), the form shows the whole history. In the 📊 Statistics tab **"Got more expensive"** lists all changes and "this is how much more you pay than a year ago" (per month and per year). "This month only" does not count |
+| 🎯 **Budget per quick button** | ⚙️ → Quick buttons → tap a button → **"Monthly budget"**. The button then shows "9 € left" and a thin bar at the bottom: green, orange from 80 %, red when over ("3 € over"). All payments with exactly this name in the current month count. When you go over you get one short hint. **Without a budget** the button shows in small type what you already spent this month, e.g. "31.00 €" (nothing at 0 €). If the small text doesn't fit into the button it scrolls through as a ticker – the button never gets wider |
+| 📎 **Receipt (photo or PDF)** | Open an item under "Edit" → **"Attach photo or PDF"** (contract, invoice …), later "View", "Replace" or "Remove". Photos are shrunk first (long side 1,600 px), PDFs are kept as they are (**up to 2.9 MB** – more does not fit through one Home Assistant message). Everything stays only in your Home Assistant in the folder `/config/fixkosten_belege/` (so it is in your backup too) and is **not reachable via any open address**, only through the signed-in connection. In the overview the item shows "📎 Receipt" (photo) or "📄 Receipt" (PDF) – tap = view. On a PC the card shows PDFs right away, on a phone "Open PDF" opens the phone's PDF viewer. Only works online. Deleting the item deletes the receipt |
 | 🩺 **Health** | "All ok?" finds items without a group, an old balance, forgotten payments …, plus error log and resources |
 | 📱 **Offline app** | A phone app of its own with login, fingerprint/Face ID lock and outbox |
 | 📜 **History** | Who changed what and when: ticked, balance, payments, pots, edits … The last 300 entries, can be switched off, admins can clear it (⚙️ → Data → History) |
@@ -130,7 +134,7 @@ Behind a reverse proxy only `/fixkosten/*`, `/auth/*` and `/api/*` are needed. F
 
 **In the card (⚙️)** – like the shopping list: collapsible boxes by purpose, every row opens its own page inside the card (← back). You type the PIN on a number pad like on your phone:
 - 🧮 **Calculation & warning:** reset ticks automatically at the start of a month (default on; reset by hand under "Edit" for fixed costs or income), subtract open balances from "Available" (default off), ⏰ cancellation alarm on/off, income in "Next 30 days" on/off, warning on/off and warning limit, 💱 currency
-- ⚡ **Quick buttons** for payments – like the categories of the shopping list: list with colour and icon, drag ⠿ = order, ＋ New, tap = change name, colour and icon, 🗑️ delete with undo
+- ⚡ **Quick buttons** for payments – like the categories of the shopping list: list with colour and icon, drag ⠿ = order, ＋ New, tap = change name, colour, icon and 🎯 monthly budget, 🗑️ delete with undo
 - 💾 **Data:** import & backup (CSV import and export, admins only), 📜 history (on/off, clear), 📊 review, 💣 factory reset (admins only, two safety questions, only the PIN stays)
 - 🩺 **Health:** All ok?, error log, resources
 - 👁️ **View:** view for everyone (show/hide sections, blur income/pots/Komplett), labels, mascot (all three apply to all devices), calm mode (this device only), light / dark in the offline app

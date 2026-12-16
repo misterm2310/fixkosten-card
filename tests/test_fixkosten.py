@@ -768,3 +768,116 @@ async def test_plan_ansicht_und_schalter(hass, setup):
     m = mgr(hass)
     m.apply([{"type": "settings", "settings": {"view": {"plan": False}, "plan_income": False}}])
     assert m.data["settings"]["view"]["plan"] is False and m.data["settings"]["plan_income"] is False
+
+
+async def test_preis_verlauf(hass, setup):
+    """📈 1.0.7-beta.2: dauerhafte Preisänderung wird gemerkt, „nur diesen Monat“ nicht."""
+    m = mgr(hass)
+    m.apply([{"type": "posten_save", "item": {"id": "n", "name": "Streaming", "amount": 12.99}}])
+    assert "prices" not in m.find("posten", "n")  # neu angelegt = noch kein Verlauf
+    m.apply([{"type": "posten_month", "id": "n", "amount": "5"}])  # nur diesen Monat
+    assert "prices" not in m.find("posten", "n")
+    m.apply([{"type": "posten_save", "item": {"id": "n", "name": "Streaming", "amount": "13,99"}}])
+    p = m.find("posten", "n")
+    assert [(x["old"], x["new"]) for x in p["prices"]] == [(12.99, 13.99)]
+    assert "📈" in m.data["log"][-1]["text"] and "→" in m.data["log"][-1]["text"]
+    m.apply([{"type": "posten_save", "item": {"id": "n", "name": "Streaming Plus"}}])  # nur Name = kein neuer Eintrag
+    m.apply([{"type": "posten_save", "item": {"id": "n", "amount": 13.99}}])  # gleicher Preis = kein neuer Eintrag
+    assert len(m.find("posten", "n")["prices"]) == 1
+    for i in range(20):
+        m.apply([{"type": "posten_save", "item": {"id": "n", "amount": 14 + i}}])
+    assert len(m.find("posten", "n")["prices"]) == 12  # nicht endlos
+
+
+async def test_budget_je_schnellknopf(hass, setup):
+    """🎯 1.0.7-beta.2: Budgets je Schnellknopf (klein geschrieben, 0/leer = weg)."""
+    m = mgr(hass)
+    m.apply([{"type": "settings", "settings": {"quick_budgets": {"Bäckerei": "40,00", "Amazon": 0, "x": "abc"}}}])
+    assert m.data["settings"].get("quick_budgets", {}) == {}  # ungültiger Betrag → ganze Änderung abgelehnt
+    res = m.apply([{"type": "settings", "settings": {"quick_budgets": {"Bäckerei": "40,00", "Amazon": 0}}}])
+    assert res[0]["ok"]
+    assert m.data["settings"]["quick_budgets"] == {"bäckerei": 40.0}
+
+
+async def test_beleg_foto(hass, setup, tmp_path):
+    """📎 1.0.7-beta.2: Beleg-Foto speichern, holen, ersetzen, löschen – nur echte Bilder."""
+    import base64
+    m = mgr(hass)
+    hass.config.config_dir = str(tmp_path)
+    m.apply([{"type": "posten_save", "item": {"id": "v", "name": "Haftpflicht", "amount": 5}}])
+    jpg = b"\xff\xd8\xff\xe0" + b"0" * 100
+    url = "data:image/jpeg;base64," + base64.b64encode(jpg).decode()
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_set("v", "data:text/plain;base64,aGFsbG8=")
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_set("v", "data:image/jpeg;base64," + base64.b64encode(b"kein bild").decode())
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_set("gibtsnicht", url)
+    meta = await m.async_beleg_set("v", url, "Test")
+    assert meta["size"] == len(jpg)
+    path = tmp_path / "fixkosten_belege" / (m.entry_id or "fixkosten") / "v.jpg"
+    assert path.read_bytes() == jpg
+    assert await m.async_beleg_get("v") == url
+    assert "📎" in m.data["log"][-1]["text"]
+    await m.async_beleg_delete("v")
+    assert "beleg" not in m.find("posten", "v") and not path.exists()
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_get("v")
+    # Posten löschen nimmt das Foto mit
+    await m.async_beleg_set("v", url)
+    m.apply([{"type": "posten_delete", "id": "v"}])
+    for _ in range(50):  # Löschen läuft im Hintergrund (Datei-Zugriff nie im Hauptfaden)
+        await hass.async_block_till_done()
+        if not path.exists():
+            break
+        await hass.async_add_executor_job(path.exists)  # einmal durch die Hintergrund-Fäden
+    assert not path.exists()
+
+
+async def test_beleg_websocket(hass, setup, hass_ws_client, tmp_path):
+    """📎 Beleg-Foto über die angemeldete Verbindung (eigene Befehle, nicht im Postausgang)."""
+    import base64
+    hass.config.config_dir = str(tmp_path)
+    m = mgr(hass)
+    m.apply([{"type": "posten_save", "item": {"id": "w", "name": "Kfz", "amount": 30}}])
+    url = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"1" * 50).decode()
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "fixkosten/beleg_set", "posten": "w", "data": url})
+    r = await ws.receive_json()
+    assert r["success"] and r["result"]["type"] == "png"
+    await ws.send_json({"id": 2, "type": "fixkosten/beleg_get", "posten": "w"})
+    r = await ws.receive_json()
+    assert r["success"] and r["result"]["data"] == url
+    await ws.send_json({"id": 3, "type": "fixkosten/beleg_set", "posten": "../x", "data": url})
+    r = await ws.receive_json()
+    assert not r["success"]
+    await ws.send_json({"id": 4, "type": "fixkosten/beleg_delete", "posten": "w"})
+    r = await ws.receive_json()
+    assert r["success"] and "beleg" not in m.find("posten", "w")
+
+
+async def test_beleg_pdf(hass, setup, tmp_path):
+    """📄 1.0.7-beta.2: Beleg auch als PDF – echte PDF-Prüfung, Foto↔PDF ersetzen räumt die alte Datei weg."""
+    import base64
+    m = mgr(hass)
+    hass.config.config_dir = str(tmp_path)
+    m.apply([{"type": "posten_save", "item": {"id": "q", "name": "Hausrat", "amount": 9}}])
+    pdf = b"%PDF-1.4\n" + b"x" * 200 + b"\n%%EOF"
+    url = "data:application/pdf;base64," + base64.b64encode(pdf).decode()
+    with pytest.raises(HomeAssistantError):  # Endung PDF, Inhalt kein PDF
+        await m.async_beleg_set("q", "data:application/pdf;base64," + base64.b64encode(b"\xff\xd8\xffkein pdf").decode())
+    meta = await m.async_beleg_set("q", url)
+    assert meta["type"] == "pdf"
+    folder = tmp_path / "fixkosten_belege" / (m.entry_id or "fixkosten")
+    assert (folder / "q.pdf").read_bytes() == pdf
+    assert await m.async_beleg_get("q") == url
+    assert "📄" in m.data["log"][-1]["text"]
+    jpg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 50).decode()
+    await m.async_beleg_set("q", jpg)  # PDF durch Foto ersetzt
+    assert (folder / "q.jpg").exists() and not (folder / "q.pdf").exists()
+    await m.async_beleg_set("q", url)  # und zurück
+    assert (folder / "q.pdf").exists() and not (folder / "q.jpg").exists()
+    with pytest.raises(HomeAssistantError):  # zu groß
+        await m.async_beleg_set("q", "data:application/pdf;base64," + base64.b64encode(b"%PDF-" + b"0" * 3_000_001).decode())
+    await m.async_beleg_delete("q")
+    assert not (folder / "q.pdf").exists() and "beleg" not in m.find("posten", "q")

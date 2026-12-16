@@ -48,6 +48,7 @@ from .const import (
     MAX_LOG,
     MAX_BELEG_BYTES,
     MAX_PRICES,
+    MAX_SPENT_NAMES,
     MAX_SEEN_OPS,
     PAY_SHORT,
     PAY_TYPES,
@@ -253,6 +254,7 @@ class FixkostenManager:
             "income_total": summary["income_total"],
             "bookings": summary["bookings_month"],
             "available_end": summary["available"],
+            "spent": self._spent_by_name(old),  # 📊 1.0.7-beta.5: wofür das Geld ging (für „Wofür ging das Geld?“ im Jahr)
         })
         self.data["history"] = self.data["history"][-MAX_HISTORY:]
         if by_hand:
@@ -267,6 +269,36 @@ class FixkostenManager:
         cutoff = (dt_util.utcnow() - timedelta(days=MAX_BOOKINGS_DAYS)).timestamp() * 1000
         self.data["bookings"] = [b for b in self.data["bookings"] if b.get("ts", 0) >= cutoff or not b.get("cleared")]
         _LOGGER.info("Fixkosten: neuer Monat %s%s", new_key, " (von Hand gestartet)" if by_hand else "")
+
+    def _spent_by_name(self, month: str | None) -> dict[str, float]:
+        """📊 Ausgaben eines Monats nach „Wofür?“ zusammengezählt (Groß/klein egal, der erste Name gewinnt), die größten MAX_SPENT_NAMES."""
+        sums: dict[str, list] = {}
+        for b in self.data.get("bookings") or []:
+            if b.get("month") != month:
+                continue
+            name = str(b.get("name") or "").strip() or "?"
+            row = sums.setdefault(name.lower(), [name, 0.0])
+            row[1] += float(b.get("amount") or 0)
+        rows = sorted(sums.values(), key=lambda r: -r[1])
+        out = {n: round(v, 2) for n, v in rows[:MAX_SPENT_NAMES]}
+        rest = round(sum(v for _, v in rows[MAX_SPENT_NAMES:]), 2)
+        if rest:
+            out["…"] = round(out.get("…", 0) + rest, 2)
+        return out
+
+    def _sort_by_day(self, key: str, group: str | None = None, last: str | None = None) -> None:
+        """📅 1.0.7-beta.5: nach festem Tag sortieren (01., 05., 27. …), ohne Tag hinten in alter Reihenfolge.
+        Posten nur innerhalb ihrer Gruppe (group=None = jede Gruppe für sich). last = id, die gerade ihren Tag verloren hat → ganz hinten."""
+        lst = self.data[key]
+        if key == "posten":
+            groups = [group] if group is not None else list(dict.fromkeys(x.get("group") for x in lst))
+        else:
+            groups = [None]
+        for g in groups:
+            idx = [i for i, x in enumerate(lst) if key != "posten" or x.get("group") == g]
+            items = sorted((lst[i] for i in idx), key=lambda x: (0, int(x["day"])) if x.get("day") else (1, int(x["id"] == last)))
+            for i, it in zip(idx, items):
+                lst[i] = it
 
     # ------------------------------------------------------------------ 📣 Melden
     @callback
@@ -612,6 +644,8 @@ class FixkostenManager:
             pot = self._name("topf", op.get("id"))
             return f"🐷 {amount} aus „{pot}“ genommen" if t == "topf_take" else f"🐷 {amount} in „{pot}“ zurückgelegt"
         if t == "topf_move":
+            if op.get("to") == "bar":
+                return f"💶 {self._eur(abs(parse_money(op.get('amount', 0))))} bar aus „{self._name('topf', op.get('id'))}“"
             to = "Konto" if op.get("to") == "konto" else self._name("topf", op.get("to"))
             return f"🔀 {self._eur(abs(parse_money(op.get('amount', 0))))} von „{self._name('topf', op.get('id'))}“ nach „{to}“ umgebucht"
         if t == "topf_keep":
@@ -620,6 +654,8 @@ class FixkostenManager:
             return f"↩️ „{(op.get('item') or {}).get('name') or ''}“ zurückgeholt"
         if t == "order":
             return "⠿ Reihenfolge geändert"
+        if t == "sort_day":
+            return "📅 Nach Tag sortiert"
         if t == "settings":
             return "⚙️ Einstellungen geändert"
         return None
@@ -875,6 +911,10 @@ class FixkostenManager:
                 src["updated"] = ts
                 d["konto"]["balance"] = round(float(d["konto"].get("balance", 0) or 0) + amount, 2)
                 return
+            if op.get("to") == "bar":  # 💶 1.0.7-beta.5: bar rausnehmen – Topf kleiner, Kontostand bleibt (das Geld ist in der Hand)
+                src["amount"] = round(float(src["amount"]) - amount, 2)
+                src["updated"] = ts
+                return
             dst = self._pot(op.get("to"))
             if dst is None:
                 raise HomeAssistantError("Topf nicht gefunden")
@@ -900,6 +940,11 @@ class FixkostenManager:
             if not any(x["id"] == item["id"] for x in d[key]):
                 idx = max(0, min(int(op.get("index", len(d[key]))), len(d[key])))
                 d[key].insert(idx, dict(item))
+        elif t == "sort_day":  # 📅 Knopf „Nach Tag sortieren“ (Posten: jede Gruppe für sich)
+            kind = op.get("kind")
+            if kind not in ("posten", "einnahme"):
+                raise HomeAssistantError("Diese Liste kann man nicht nach Tag sortieren")
+            self._sort_by_day(LIST_KINDS[kind])
         elif t == "order":  # ⠿ Reihenfolge per Ziehen (Posten auch in eine andere Gruppe)
             kind = op.get("kind")
             if kind not in LIST_KINDS:
@@ -970,6 +1015,7 @@ class FixkostenManager:
         if existing is None and not name:
             raise HomeAssistantError("Name fehlt")
         target = existing or {"id": str(item.get("id") or new_id())}
+        old_day, old_group = target.get("day"), target.get("group")
         if name:
             target["name"] = name
         if kind == "konto":
@@ -1055,6 +1101,8 @@ class FixkostenManager:
                     target["date"] = str(item["date"] or "")[:30]
         if existing is None:
             self.data[key].append(target)
+        if kind in ("posten", "einnahme") and "day" in item and (existing is None or target.get("day") != old_day or target.get("group") != old_group):
+            self._sort_by_day(key, target.get("group") if kind == "posten" else None, None if target.get("day") else target["id"])  # 📅 Tag gespeichert = an die richtige Stelle (ohne Tag hinten)
         return target
 
     def _group_ref(self, ref: Any) -> str:

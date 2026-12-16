@@ -894,3 +894,42 @@ async def test_einnahme_fester_tag(hass, setup):
     assert m.find("einnahme", "Lohn Test")["day"] is None
     res = m.apply([{"type": "einnahme_save", "item": {"id": e["id"], "day": 40}}])
     assert not res[0]["ok"]
+
+
+async def test_sortieren_bargeld_wofuer(hass, setup):
+    """📅 Nach Tag sortieren (ohne Tag hinten), 💶 Umbuchen nach Bargeld, 📊 Aufteilung der Ausgaben im Rückblick (1.0.7-beta.5)."""
+    m = mgr(hass)
+    m.import_csv(CSV)
+    g = m.data["groups"][0]["id"]
+    for p in m.data["posten"]:
+        p["group"] = g
+        p["day"] = None
+    names = [p["name"] for p in m.data["posten"]]
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", names[-1])["id"], "day": 2}}])
+    assert m.data["posten"][0]["name"] == names[-1]  # mit Tag nach vorn, die ohne Tag behalten ihre Reihenfolge
+    assert [p["name"] for p in m.data["posten"][1:]] == names[:-1]
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", names[0])["id"], "day": 1}}])
+    assert [p["name"] for p in m.data["posten"][:2]] == [names[0], names[-1]]
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", names[0])["id"], "day": ""}}])
+    assert m.data["posten"][-1]["name"] == names[0]  # Tag weg = hinten dran
+    m.apply([{"type": "einnahme_save", "item": {"name": "Spät", "amount": 1, "day": 28}}, {"type": "einnahme_save", "item": {"name": "Früh", "amount": 1, "day": 3}}])
+    tagged = [e["name"] for e in m.data["einnahmen"] if e.get("day")]
+    assert tagged == ["Früh", "Spät"] and m.data["einnahmen"][0]["name"] == "Früh"
+    for p in m.data["posten"]:
+        p["day"] = 9 if p["name"] == names[1] else None
+    assert m.apply([{"type": "sort_day", "kind": "posten"}])[0]["ok"]
+    assert m.data["posten"][0]["name"] == names[1]
+    # 💶 Bargeld: Topf kleiner, Konto gleich
+    sp = m.find("topf", "Sparkonto")
+    before, konto = float(sp["amount"]), m.data["konto"]["balance"]
+    m.apply([{"type": "topf_move", "id": sp["id"], "to": "bar", "amount": 50}])
+    assert m.find("topf", "Sparkonto")["amount"] == round(before - 50, 2) and m.data["konto"]["balance"] == konto
+    assert "bar aus" in m.data["log"][-1]["text"] if m.data.get("log") else True
+    # 📊 Rückblick merkt sich, wofür das Geld ging
+    mk = m.data["month"]
+    m.apply([{"type": "booking_add", "op_id": "x1", "name": "Bäckerei", "amount": 5}, {"type": "booking_add", "op_id": "x2", "name": "bäckerei", "amount": 3},
+             {"type": "booking_add", "op_id": "x3", "name": "Tanken", "amount": 40}])
+    for b in m.data["bookings"]:
+        b["month"] = mk
+    m._roll_month("2099-01", by_hand=True)
+    assert m.data["history"][-1]["spent"] == {"Tanken": 40.0, "Bäckerei": 8.0}

@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.7-beta.4";
+const FK_VERSION = "1.0.7-beta.5";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -48,6 +48,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.7-beta.5", "📅 <b>Nach festem Tag sortiert:</b> Speicherst du bei einem Posten (oder einer Einnahme) einen festen Tag, rutscht er unter „Bearbeiten“ in seiner Gruppe an die richtige Stelle – 01., 05., 27. … Ohne Tag kommt er hinten dran. Für die Liste, die du schon hast: Knopf <b>„Nach Tag sortieren“</b> unter Fixkosten bzw. Einnahmen. Ziehen am ⠿ geht weiterhin. · 🔢 <b>Tage zweistellig:</b> überall „am 02.“ statt „am 2.“. · 💵 <b>Einnahmen unter „Bearbeiten“ wie die Fixkosten:</b> mit „am 27.“ vorne und der Info dahinter. · 💶 <b>Umbuchen nach „Bargeld“:</b> Topf antippen → Umbuchen nach → 💶 Bargeld. Das Geld geht aus dem Topf raus, der Kontostand bleibt (du hast es ja in der Hand). · 📊 <b>Wofür ging das Geld?</b> Neuer Kasten in der Statistik: alle Ausgaben nach „Wofür?“ zusammengezählt, mit Balken und Anteil – „Im Dezember“ und „2026 bisher“, beide zum Aufklappen. Fürs Jahr zählt die Karte ab jetzt mit. · ➖ <b>Rotes Minus bei den Ausgaben:</b> Der Knopf neben „Wofür?“ ist jetzt rot mit Minus statt grün mit Plus – Geld geht ja raus."],
   ["1.0.7-beta.4", "🏃 <b>Lauftext auch in der Handy-App:</b> Die App zeichnet die Karte oft, solange sie noch unsichtbar ist – dann hielt die Karte jeden Text für „passt“ und ließ ihn nie laufen. Jetzt misst sie nach, sobald die Schnellknöpfe sichtbar werden oder ihre Größe ändern. (Hast du am Handy „Animationen entfernen“ bzw. „Bewegung reduzieren“ an, wird der Text absichtlich nur mit „…“ abgeschnitten.)"],
   ["1.0.7-beta.3", "💬 <b>Schnellknopf ohne Budget:</b> Da steht jetzt wieder „31,00 € diesen Monat“ – passt es nicht in den Knopf, läuft es als Lauftext durch. · 📅 <b>Fester Tag bei Einnahmen:</b> Unter „Bearbeiten“ → Einnahme gibt es jetzt das Feld „Fester Tag“, genau wie bei den Ausgaben. Kommt dein Lohn z. B. immer am 27., trag 27 ein – dann steht er in „Nächste 30 Tage“ am richtigen Tag und in der Übersicht als „am 27.“. Stand bisher „am 27.“ im Info-Feld, wird das schon vorgeschlagen. · ✅ <b>Alter Haken versteckt den Lohn nicht mehr:</b> Hast du den Lohn schon im Vormonat abgehakt (z. B. am 27.11. und dann „Neuen Monat starten“), fehlte die nächste Zahlung (27.12.) in „Nächste 30 Tage“ und das Konto rutschte dort scheinbar ins Minus. Jetzt zählt ein Haken nur, wenn er höchstens 10 Tage vor dem Tag gesetzt wurde."],
   ["1.0.7-beta.2", "📈 <b>Preis-Erhöhungs-Melder:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. Am Posten steht dann z. B. „📈 +2,00 € seit Dez. 2026“ (billiger = grün 📉), im Formular der ganze Preis-Verlauf, und in der Statistik der neue Kasten <b>„Teurer geworden“</b> mit „so viel zahlst du jetzt mehr als vor einem Jahr“. · 🎯 <b>Budget je Schnellknopf:</b> In ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Dann zeigt der Knopf „noch 9 €“ und einen dünnen Balken (grün, ab 80 % orange, drüber rot), beim Drüberrutschen gibt's einen kurzen Hinweis. Ohne Budget steht klein, was du diesen Monat schon dafür ausgegeben hast (z. B. „31,00 €“). Passt der kleine Text nicht in den Knopf, läuft er als Lauftext durch. · 📎 <b>Beleg am Posten – Foto oder PDF:</b> Unter „Bearbeiten“ → Posten → „Foto oder PDF anhängen“ (Vertrag, Rechnung …). Fotos werden vorher verkleinert, PDFs kommen unverändert rein (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner fixkosten_belege) und ist über keine offene Adresse erreichbar. In der Übersicht steht „📎 Beleg“ (Foto) oder „📄 Beleg“ (PDF) am Posten – antippen = ansehen; PDFs am PC direkt in der Karte, am Handy über „PDF öffnen“. Geht nur mit Netz."],
@@ -610,6 +611,28 @@ function summary(d) {
     late: lateItems(d), late_bookings: lateBookings(d), cancel: cancelSoon(d),
   };
 }
+// 🔢 1.0.7-beta.5: Tage immer zweistellig („am 02.“ statt „am 2.“ – Marco)
+const fkDD = (n) => String(Number(n) || 0).padStart(2, "0");
+// 📅 1.0.7-beta.5: nach festem Tag sortieren, ohne Tag hinten (wie manager._sort_by_day) – Posten jede Gruppe für sich
+function fkSortDay(list, isPosten, group, last) { // last = id, die gerade ihren Tag verloren hat → ganz hinten
+  const groups = isPosten ? (group !== undefined ? [group] : [...new Set(list.map((x) => x.group))]) : [null];
+  for (const g of groups) {
+    const idx = list.map((x, i) => (!isPosten || x.group === g ? i : -1)).filter((i) => i >= 0);
+    const items = idx.map((i) => list[i]).map((x, n) => ({ x, n })).sort((a, b) => (a.x.day ? Number(a.x.day) : a.x.id === last ? 100 : 99) - (b.x.day ? Number(b.x.day) : b.x.id === last ? 100 : 99) || a.n - b.n).map((o) => o.x);
+    idx.forEach((i, n) => { list[i] = items[n]; });
+  }
+  return list;
+}
+// 📊 1.0.7-beta.5: Ausgaben nach „Wofür?“ zusammenzählen (Groß/klein egal, erster Name gewinnt)
+function fkSpentBy(bookings, month) {
+  const m = new Map();
+  for (const b of bookings || []) {
+    if (month && b.month !== month) continue;
+    const name = String(b.name || "").trim() || "?", k = name.toLowerCase(), r = m.get(k) || { name, amount: 0 };
+    r.amount += Number(b.amount) || 0; m.set(k, r);
+  }
+  return m;
+}
 const fkR2 = (v) => Math.round(v * 100) / 100;
 // 📅 Nächste 30 Tage (1.0.7-beta.1): was wann abgeht (und reinkommt) – auch über den Monatswechsel.
 // Laufender Monat = mit Haken, Sonderpreis und „aussetzen“; die Monate danach = gespeicherter Preis, ohne Haken.
@@ -670,7 +693,9 @@ function applyLocal(d, op) {
     const old = it.id && list.find((x) => x.id === it.id);
     const next = { ...(old || { id: it.id || op.op_id, active: true, months: [], pay: "keine", group: d.groups[0]?.id }), ...it };
     if ("amount" in it && kind !== "konto") next.amount = Math.abs(parseMoney(it.amount)) || 0;
+    const was = old ? `${old.day || ""}|${old.group || ""}` : null;
     if (old) Object.assign(old, next); else list.push(next);
+    if ((kind === "posten" || kind === "einnahme") && "day" in it && was !== `${next.day || ""}|${next.group || ""}`) fkSortDay(list, kind === "posten", kind === "posten" ? next.group : undefined, next.day ? undefined : next.id); // 📅 Tag gespeichert = an die richtige Stelle
   } else if (KIND[kind] && verb === "delete") {
     d[KIND[kind]] = d[KIND[kind]].filter((x) => x.id !== op.id);
     if (d.month_price) delete d.month_price[op.id];
@@ -699,9 +724,11 @@ function applyLocal(d, op) {
     d.bookings.push({ id: op.op_id, name: op.name, amount: parseMoney(op.amount), ts: op.ts, month: [monthKey(new Date(op.ts)), String(d.month || "")].sort().pop(), cleared: false, waiting: true }); // 🗓️ nach „Neuen Monat starten“ schon im neuen Monat
   } else if (t === "booking_clear") { const b = d.bookings.find((x) => x.id === op.id); if (b) b.cleared = !!op.value; }
   else if (t === "booking_edit") { const b = d.bookings.find((x) => x.id === op.id); if (b) { if ("name" in op) b.name = op.name; if ("amount" in op) b.amount = parseMoney(op.amount); } }
+  else if (t === "sort_day") { if (op.kind === "posten" || op.kind === "einnahme") fkSortDay(d[KIND[op.kind]], op.kind === "posten"); }
   else if (t === "topf_move") { // 🔀 Umbuchen von Topf zu Topf
     const a = d.toepfe.find((x) => x.id === op.id), z = d.toepfe.find((x) => x.id === op.to), v = Math.abs(parseMoney(op.amount)) || 0;
-    if (a && v && op.to === "konto") { a.amount = fkR2((Number(a.amount) || 0) - v); a.updated = op.ts || Date.now(); d.konto.balance = fkR2((Number(d.konto.balance) || 0) + v); } // 🏦 aufs Konto
+    if (a && v && op.to === "bar") { a.amount = fkR2((Number(a.amount) || 0) - v); a.updated = op.ts || Date.now(); } // 💶 bar raus, Konto bleibt
+    else if (a && v && op.to === "konto") { a.amount = fkR2((Number(a.amount) || 0) - v); a.updated = op.ts || Date.now(); d.konto.balance = fkR2((Number(d.konto.balance) || 0) + v); } // 🏦 aufs Konto
     else if (a && z && a !== z && v) { a.amount = fkR2((Number(a.amount) || 0) - v); z.amount = fkR2((Number(z.amount) || 0) + v); a.updated = z.updated = op.ts || Date.now(); }
   }
   else if (t === "topf_take" || t === "topf_return") {
@@ -944,7 +971,7 @@ svg.curve .hit { fill:transparent; } svg.curve .hit:hover { fill:color-mix(in sr
 .iconbtn.potbtn { border:1.5px solid var(--divider-color, rgba(127,127,127,.35)); padding:7px; }
 form.add input.amount { text-align:right; }
 .addbtn { border:0; border-radius:12px; background:var(--fk-green); color:#fff; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
-.addbtn ha-icon { --mdc-icon-size:26px; }
+.addbtn ha-icon { --mdc-icon-size:26px; } .addbtn.out { background:var(--fk-red); }
 .btn { box-sizing:border-box; min-height:40px; border:1px solid color-mix(in srgb, var(--primary-text-color, #000) 22%, transparent); background:transparent; color:var(--primary-text-color); border-radius:12px; padding:8px 14px; cursor:pointer; font:inherit; font-size:.9em; font-weight:500; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:background .15s, border-color .15s; }
 .btn:hover:not([disabled]) { border-color:var(--pc); background:color-mix(in srgb, var(--pc) 6%, transparent); }
 .btn:active:not([disabled]) { transform:scale(.97); }
@@ -978,6 +1005,10 @@ form.add input.amount { text-align:right; }
 .prow .pd { font-size:.85em; color:var(--secondary-text-color); white-space:nowrap; } .prow .pn { min-width:0; overflow-wrap:anywhere; } .prow .pn .meta { display:block; } .prow .pa { font-weight:600; white-space:nowrap; }
 .psum { display:flex; justify-content:space-between; padding:2px 8px; } .psum.end { border-top:1px solid var(--divider-color, rgba(127,127,127,.3)); margin-top:4px; padding-top:6px; } .psum.end b { font-size:1.15em; }
 .share { margin:0 2px 6px; } .share b { font-size:1.3em; } .share.small b { font-size:1em; }
+.spr { display:grid; grid-template-columns:minmax(70px, 34%) 1fr auto; gap:8px; align-items:center; padding:4px 4px; font-size:14px; } /* 📊 Wofür ging das Geld? */
+.spr .spn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .spr .spa { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; } .spr .spa small { opacity:.6; margin-left:4px; }
+.spr .spb { height:8px; border-radius:5px; background:color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent); overflow:hidden; } .spr .spb i { display:block; height:100%; border-radius:5px; min-width:3px; }
+.sec .ghead.spt { margin:4px 0 2px; }
 .sharebar { height:10px; border-radius:6px; background:color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent); overflow:hidden; margin:0 2px 6px; } .sharebar i { display:block; height:100%; border-radius:6px; }
 .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--secondary-text-color); margin:6px 4px; }
 .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
@@ -1502,7 +1533,7 @@ class FixkostenCard extends HTMLElement {
     if (canc.length) h += `<button class="latehint click cancelhint" data-a="lateopen" data-v="${esc(canc[0].group || "-")}" data-c="1" title="Antippen = zeigen">${ic("alarm")}<span class="lines"><span translate="no"><b>${canc.length === 1 ? fkL("Bald kündigen?", "Cancel soon?") : fkL(`${canc.length} Verträge bald kündigen?`, `${canc.length} contracts to cancel soon?`)}</b> ${canc.map((x) => `<span data-user>${esc(x.name)}</span> (${fkL("bis", "by")} ${esc(fkDmy(x.deadline))}${x.days === 0 ? fkL(", heute!", ", today!") : x.days === 1 ? fkL(", morgen", ", tomorrow") : fkL(`, noch ${x.days} Tage`, `, ${x.days} days left`)})`).join(" · ")}</span><span class="small">Sonst verlängert sich der Vertrag. Gekündigt? Am Posten „schon gekündigt“ anhaken.</span></span></button>`;
     if (late.length || lateB.length) {
       const lines = [];
-      if (late.length) lines.push(`<span><b>${late.length === 1 ? "Abbuchung fehlt?" : `${late.length} Abbuchungen fehlen?`}</b> ${late.map((x) => `${esc(x.name)} (am ${x.day}.)`).join(" · ")}</span>`);
+      if (late.length) lines.push(`<span><b>${late.length === 1 ? "Abbuchung fehlt?" : `${late.length} Abbuchungen fehlen?`}</b> ${late.map((x) => `${esc(x.name)} (am ${fkDD(x.day)}.)`).join(" · ")}</span>`);
       if (lateB.length) lines.push(`<span><b>${lateB.length === 1 ? "Ausgabe noch nicht abgebucht?" : `${lateB.length} Ausgaben noch nicht abgebucht?`}</b> ${lateB.map((x) => `${esc(x.name)} (seit ${x.days} Tagen)`).join(" · ")}</span>`);
       h += `<button class="latehint click" data-a="lateopen" data-v="${late.length ? esc(late[0].group || "-") : ""}" title="Antippen = zeigen">${ic("alert-outline")}<span class="lines">${lines.join("")}</span></button>`;
     }
@@ -1521,7 +1552,7 @@ class FixkostenCard extends HTMLElement {
     };
     h += `<div class="quick">${quick.map(qchip).join("")}</div>
       <form class="add" data-a="booking"><input name="name" placeholder="Wofür? z. B. Bäckerei" value="${esc(this._quickName || "")}" autocomplete="off">
-      <input name="amount" class="amount" placeholder="${money(0)}" inputmode="decimal" autocomplete="off" value="${esc(this._prefAmount || "")}"><button class="addbtn" type="submit" title="Eintragen">${ic("plus")}</button></form>`;
+      <input name="amount" class="amount" placeholder="${money(0)}" inputmode="decimal" autocomplete="off" value="${esc(this._prefAmount || "")}"><button class="addbtn out" type="submit" title="Eintragen">${ic("minus")}</button></form>`; // ➖ rot: Geld geht raus (Marco, 1.0.7-beta.5)
     if (bOpen) h += openBookings.length ? openBookings.map((b) => { const lb = lateB.find((x) => x.id === b.id); return (`<div class="item click ${lb ? "late" : ""}" style="--cc:${qcol(d, b.name) || "#ff9800"}" data-a="open" data-k="booking" data-id="${esc(b.id)}" title="Antippen = ändern"><button class="chk" data-a="clear" data-id="${esc(b.id)}" title="Antippen, wenn es auf dem Konto abgebucht ist" aria-label="abgebucht"></button><div class="n"><b>${esc(b.name)}</b><div class="meta"><span class="tag">${new Date(b.ts).toLocaleDateString(fkLoc(), { weekday: "short", day: "2-digit", month: "2-digit" })}</span>${lb ? `<span class="tag late" title="Seit ${lb.days} Tagen nicht abgebucht – vergessen zu haken oder hat die Bank nicht abgebucht?">⚠️ seit ${lb.days} Tagen offen</span>` : ""}${b.by && multiBy ? `<span class="tag">${esc(b.by)}</span>` : ""}${this._queue.some((o) => o.op_id === b.id) ? `<span class="tag wait">⏳ wartet</span>` : ""}</div></div>
       <div class="amt">${this._m(-b.amount, "neg")}</div>
       <button class="iconbtn" data-a="bdel" data-id="${esc(b.id)}" title="Löschen">${ic("close")}${this._lb("löschen")}</button></div>` + (this._open?.kind === "booking" && this._open.id === b.id ? this._bookingForm(b) : "")); }).join("") : `<div class="empty">Nichts offen 🎉</div>`;
@@ -1547,7 +1578,7 @@ class FixkostenCard extends HTMLElement {
     // 💰 Einnahmen (nur Info)
     if (d.einnahmen.length && show("einnahmen")) {
       h += this._ghc("einnahmen", "cash-plus", "var(--fk-green)", "Einnahmen (Info)", this._mv(s.income_total, "inc", "pos"));
-      if (this._openSec.has("einnahmen")) h += d.einnahmen.filter((e) => countsThisMonth(d, e)).map((e) => { const on = !!d.received?.[e.id]?.paid; return `<div class="item ${on ? "done" : ""}" style="--cc:var(--fk-green)"><button class="chk ${on ? "on" : ""}" data-a="recv" data-id="${esc(e.id)}" aria-label="ist gebucht" title="${on ? "Ist gebucht ✓ – antippen = doch nicht" : "Antippen, wenn es auf dem Konto ist"}">${on ? ic("check") : ""}</button><div class="n"><b>${esc(e.name)}</b>${e.day || e.date ? `<div class="meta">${e.day ? `<span class="tag" title="fester Tag">am ${Number(e.day)}.</span>` : ""}${e.date ? `<span class="tag">${esc(e.date)}</span>` : ""}</div>` : ""}</div><div class="amt">${this._m(e.amount, "pos")}</div></div>`; }).join("");
+      if (this._openSec.has("einnahmen")) h += d.einnahmen.filter((e) => countsThisMonth(d, e)).map((e) => { const on = !!d.received?.[e.id]?.paid; return `<div class="item ${on ? "done" : ""}" style="--cc:var(--fk-green)"><button class="chk ${on ? "on" : ""}" data-a="recv" data-id="${esc(e.id)}" aria-label="ist gebucht" title="${on ? "Ist gebucht ✓ – antippen = doch nicht" : "Antippen, wenn es auf dem Konto ist"}">${on ? ic("check") : ""}</button><div class="n"><b>${esc(e.name)}</b>${e.day || e.date ? `<div class="meta">${e.day ? `<span class="tag" title="fester Tag">am ${fkDD(e.day)}.</span>` : ""}${e.date ? `<span class="tag">${esc(e.date)}</span>` : ""}</div>` : ""}</div><div class="amt">${this._m(e.amount, "pos")}</div></div>`; }).join("");
     }
     // 🧾 Offene Stände
     if (show("staende")) {
@@ -1588,7 +1619,7 @@ class FixkostenCard extends HTMLElement {
     // 🐷 Schlank (Marco): Kopf antippen = zu · Zeile 1 Betrag ➖ ➕ · Zeile 2 Stand korrigieren ✓ ✕ – nur Symbole, lange drücken zeigt den Namen
     // 🔀 Zeile 3: umbuchen – aufs 🏦 Konto (Kontostand steigt, endgültig) oder in einen anderen Topf
     const lent = Number(t.lent) || 0, others = this._data.toepfe.filter((x) => x.id !== t.id);
-    const xfer = `<form class="potrow xfer" data-a="potxfer" data-id="${esc(t.id)}"><span class="potlbl">Umbuchen nach</span><select name="to" aria-label="Umbuchen nach"><option value="konto">🏦 Konto</option>${others.map((x) => `<option value="${esc(x.id)}" data-user>${esc(x.name)}</option>`).join("")}</select><input name="amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="Betrag ${FK_MONEY.sym}" aria-label="Betrag zum Umbuchen"><button class="iconbtn potbtn okbtn" type="submit" title="Umbuchen" aria-label="Umbuchen">${ic("swap-horizontal")}${this._lb("umbuchen")}</button></form>`;
+    const xfer = `<form class="potrow xfer" data-a="potxfer" data-id="${esc(t.id)}"><span class="potlbl">Umbuchen nach</span><select name="to" aria-label="Umbuchen nach"><option value="konto">🏦 Konto</option><option value="bar">💶 Bargeld</option>${others.map((x) => `<option value="${esc(x.id)}" data-user>${esc(x.name)}</option>`).join("")}</select><input name="amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="Betrag ${FK_MONEY.sym}" aria-label="Betrag zum Umbuchen"><button class="iconbtn potbtn okbtn" type="submit" title="Umbuchen" aria-label="Umbuchen">${ic("swap-horizontal")}${this._lb("umbuchen")}</button></form>`;
     return `<div class="edit potbox" style="--cc:#e91e63"><div class="pothead" data-a="cancel" title="Zuklappen"><b>${esc(t.name)}</b> · ${this._m(t.amount)}${lent > 0 ? ` <button type="button" class="tag lent lentbtn" data-a="lentoff" data-id="${esc(t.id)}" title="Antippen = nicht mehr zurücklegen">${this._m(lent)} geliehen ${ic("close")}</button>` : ""}</div>
       <form class="potrow" data-a="potmove" data-id="${esc(t.id)}"><input name="amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="Betrag ${FK_MONEY.sym}" aria-label="Betrag" value="${lent > 0 ? numDe(lent) : ""}"><button class="iconbtn potbtn" type="submit" name="act" value="take" title="Rausnehmen" aria-label="Rausnehmen">${ic("minus")}${this._lb("raus")}</button><button class="iconbtn potbtn okbtn" type="submit" name="act" value="return" title="Zurücklegen" aria-label="Zurücklegen">${ic("plus")}${this._lb("zurück")}</button></form>
       <form class="potrow set" data-a="potset" data-id="${esc(t.id)}"><span class="potlbl">Stand korrigieren</span><input name="stand" class="amount" inputmode="decimal" autocomplete="off" aria-label="Stand korrigieren" value="${numDe(Number(t.amount) || 0)}"><button class="iconbtn potbtn okbtn" type="submit" title="Stand speichern" aria-label="Stand speichern">${ic("check-bold")}${this._lb("speichern")}</button><button type="button" class="iconbtn potbtn" data-a="cancel" title="Abbrechen" aria-label="Abbrechen">${ic("close")}${this._lb("abbrechen")}</button></form>${xfer}</div>`;
@@ -1626,7 +1657,7 @@ class FixkostenCard extends HTMLElement {
         <div class="btnrow">${skipped ? `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="0">${ic("restore")}Doch abbuchen</button>` : `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="1">${ic("skip-next")}Diesen Monat aussetzen</button>`}</div></form>`;
     };
     return `<div class="item ${on ? "done" : ""} ${mpOpen ? "opened" : ""} ${paused ? "paused" : ""} ${late ? "late" : ""} ${cSoon ? "cancel" : ""}" style="--cc:${late || cSoon ? "#fb8c00" : gcol(d, p.group)}">${paused ? `<span class="chk on" title="pausiert – zählt nicht mit">${ic("pause")}</span>` : skipped ? `<span class="chk on" title="diesen Monat ausgesetzt – zählt nicht mit">${ic("skip-next")}</span>` : `<button class="chk ${on ? "on" : ""}" data-a="paid" data-id="${esc(p.id)}" aria-label="abhaken">${on ? ic("check") : ""}</button>`}
-      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${p.day}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${p.day}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
+      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${fkDD(p.day)}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${fkDD(p.day)}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
       <div class="amt ${paused ? "" : "click"}" ${paused ? "" : `data-a="mprice" data-id="${esc(p.id)}" title="Antippen = Preis nur für diesen Monat ändern"`}>${this._m(-pamt(d, p), "neg")}</div></div>${mpOpen ? mpForm() : ""}`;
   }
   // 💳 „noch 3 Raten“ / „letzte Rate“ / „abbezahlt 🎉“
@@ -1644,7 +1675,7 @@ class FixkostenCard extends HTMLElement {
     const list = (kind, items, rowText, sortable = true) => (items.length ? `<div class="olist" data-list="${kind}">${items.map((it) => row(kind, it, rowText, sortable)).join("")}</div>` : `<div class="empty">Noch leer.</div>`);
     const resetBtn = (scope, label) => `<div class="btnrow"><button class="btn" data-a="resetpart" data-v="${scope}">${ic("undo-variant")}${label}</button></div>`;
     const groups = [...d.groups];
-    const ptext = (p) => [p.day ? `am ${p.day}.` : "", p.until ? `${this._rates(d, p)} · bis ${fkUntil(p.until)}` : "", (PAY[p.pay] || PAY.keine)[0], p.months?.length ? p.months.map((m) => MONTHS[m - 1]).join(", ") : ""];
+    const ptext = (p) => [p.day ? `am ${fkDD(p.day)}.` : "", p.until ? `${this._rates(d, p)} · bis ${fkUntil(p.until)}` : "", (PAY[p.pay] || PAY.keine)[0], p.months?.length ? p.months.map((m) => MONTHS[m - 1]).join(", ") : ""];
     // 📋 Fixkosten: eine Liste mit Gruppen-Trennern – wer unter einen Trenner gezogen wird, landet in dieser Gruppe.
     // 🗂️ Darunter die Gruppen selbst (gehören zu den Fixkosten, Marco) mit ＋ Gruppe, und ↩️ Haken zurücksetzen.
     const loose = d.posten.filter((p) => !groups.some((g) => g.id === p.group));
@@ -1655,11 +1686,12 @@ class FixkostenCard extends HTMLElement {
       h += form("posten") + (d.posten.length ? `<div class="olist" data-list="posten">`
         + groups.map((g) => `<div class="gsub" data-gid="${esc(g.id)}">${esc(g.name)}</div>` + d.posten.filter((p) => p.group === g.id).map((p) => row("posten", p, ptext, true)).join("")).join("")
         + (loose.length ? `<div class="gsub">ohne Gruppe</div>` + loose.map((p) => row("posten", p, ptext, true)).join("") : "") + `</div>` : `<div class="empty">Noch leer.</div>`);
-      h += `<div class="gsub">🗂️ Gruppen</div>` + form("gruppe") + list("gruppe", groups, (g) => [`ab dem ${g.start_day}.`]);
+      h += `<div class="gsub">🗂️ Gruppen</div>` + form("gruppe") + list("gruppe", groups, (g) => [`ab dem ${fkDD(g.start_day)}.`]);
+      h += `<div class="btnrow"><button class="btn" data-a="sortday" data-v="posten">${ic("sort-calendar-ascending")}Nach Tag sortieren</button></div>`; // 📅 jede Gruppe für sich, ohne Tag hinten
       h += this._monthBtn(d) || resetBtn("paid", "Fixkosten-Haken zurücksetzen");
     }
     h += head("einnahme", "cash-plus", "var(--fk-green)", "Einnahmen (Info)", String(d.einnahmen.length), "<b>↩️ Haken zurücksetzen</b> nimmt alle Einnahmen-Haken („ist auf dem Konto“) dieses Monats weg – die Fixkosten bleiben, wie sie sind.");
-    if (isOpen("einnahme")) h += form("einnahme") + list("einnahme", d.einnahmen, (e) => [e.date]) + resetBtn("received", "Einnahmen-Haken zurücksetzen");
+    if (isOpen("einnahme")) h += form("einnahme") + list("einnahme", d.einnahmen, (e) => [e.day ? `am ${fkDD(e.day)}.` : "", e.date]) + `<div class="btnrow"><button class="btn" data-a="sortday" data-v="einnahme">${ic("sort-calendar-ascending")}Nach Tag sortieren</button></div>` + resetBtn("received", "Einnahmen-Haken zurücksetzen"); // 💵 wie Fixkosten (1.0.7-beta.5)
     h += head("topf", "piggy-bank-outline", "#e91e63", "Töpfe", String(d.toepfe.length));
     if (isOpen("topf")) h += form("topf") + list("topf", d.toepfe, () => null);
     // 🧾 Offene Stände werden in der Übersicht angelegt, geändert und erledigt – hier nur noch, wenn sie dort ausgeblendet sind (sonst käme man nicht mehr ran)
@@ -1867,6 +1899,24 @@ class FixkostenCard extends HTMLElement {
       <p class="share">${L(`Dieses Jahr hast du <b>${this._m(yFix + yBook)}</b> ausgegeben und <b>${this._m(yInc)}</b> eingenommen.`, `This year you spent <b>${this._m(yFix + yBook)}</b> and took in <b>${this._m(yInc)}</b>.`)}</p>
       <p class="share small">${L(`Davon Fixkosten <b>${this._m(yFix)}</b> und Ausgaben <b>${this._m(yBook)}</b>.`, `Of that, fixed costs <b>${this._m(yFix)}</b> and expenses <b>${this._m(yBook)}</b>.`)}</p>
       ${help(`Alle ${ym.length} ${ym.length === 1 ? "Monat" : "Monate"} von ${yr}, die die Karte kennt – der laufende Monat mit dem Stand von heute.`, `All ${ym.length} ${ym.length === 1 ? "month" : "months"} of ${yr} the card knows – the current month as of today.`)}</div>`;
+    { // 📊 1.0.7-beta.5: Wofür ging das Geld? Alle Ausgaben (auch ohne Schnellknopf) nach „Wofür?“ – Monat und Jahr, beide erst mal zu (Marco)
+      const mon = fkSpentBy(d.bookings, d.month), yrMap = new Map(), add = (n, v) => { const k = String(n).toLowerCase(), r = yrMap.get(k) || { name: n, amount: 0 }; r.amount += Number(v) || 0; yrMap.set(k, r); };
+      for (const x of hist) if (x.month.startsWith(yr) && x.spent) for (const [n, v] of Object.entries(x.spent)) add(n, v);
+      for (const r of mon.values()) add(r.name, r.amount);
+      const other = L("Sonstiges", "Other");
+      const rows = (m) => {
+        const all = [...m.values()].filter((r) => r.amount > 0 && r.name !== "…").sort((a, b) => b.amount - a.amount);
+        const rest = all.slice(8).reduce((a, r) => a + r.amount, 0) + ([...m.values()].find((r) => r.name === "…")?.amount || 0);
+        const top = all.slice(0, 8).concat(rest > 0 ? [{ name: other, amount: rest, other: true }] : []), tot = top.reduce((a, r) => a + r.amount, 0), max = Math.max(...top.map((r) => r.amount), 0);
+        return top.length ? top.map((r) => `<div class="spr"><span class="spn" title="${esc(r.name)}">${esc(r.name)}</span><span class="spb"><i style="width:${Math.round((r.amount / max) * 100)}%;background:${r.other ? "#9e9e9e" : qcol(d, r.name) || "#90a4ae"}"></i></span><span class="spa">${this._m(r.amount)}<small>${Math.round((r.amount / tot) * 100)} %</small></span></div>`).join("")
+          : `<p class="small">${L("Noch keine Ausgaben.", "No expenses yet.")}</p>`;
+      };
+      const tog = (k, label, m) => { const on = this._openSec.has(k), total = [...m.values()].reduce((a, r) => a + (r.amount > 0 ? r.amount : 0), 0);
+        return `<div class="ghead click spt" data-a="sec" data-v="${k}"><span>${label}</span><span class="n">${this._m(total)}</span><span class="chev">${ic(on ? "chevron-up" : "chevron-down")}</span></div>${on ? rows(m) : ""}`; };
+      h += `<div class="sec spent-by">${head("chart-box", "#ff9800", L("Wofür ging das Geld?", "Where did the money go?"))}
+        ${tog("st:mon", L(`Im ${mn({ month: d.month })}`, `In ${mn({ month: d.month })}`), mon)}${tog("st:yr", L(`${yr} bisher`, `${yr} so far`), yrMap)}
+        ${help("Alle Ausgaben, nach „Wofür?“ zusammengezählt – egal ob per Schnellknopf oder von Hand eingetippt (Groß-/Kleinschreibung egal). Die größten 8 einzeln, der Rest als „Sonstiges“. Der Balken hat die Farbe des Schnellknopfs. Fürs Jahr merkt sich die Karte die Aufteilung jedes Monats ab Version 1.0.7-beta.5 – ältere Monate kennen nur die Summe.", "All expenses added up by “What for?” – whether via quick button or typed by hand (upper/lower case doesn’t matter). The 8 biggest on their own, the rest as “Other”. The bar has the quick button’s colour. For the year, the card remembers each month’s split from version 1.0.7-beta.5 on – older months only know the total.")}</div>`;
+    }
     const fixAvg = hist.length ? avg((x) => x.fix_total || 0) : cur.fix_total || 0, incAvg = hist.length ? avg((x) => x.income_total || 0) : cur.income_total || 0;
     if (incAvg > 0) {
       const share = Math.round((fixAvg / incAvg) * 100), col = share <= 50 ? "#43a047" : share <= 70 ? "#fb8c00" : "#e53935";
@@ -2388,6 +2438,7 @@ class FixkostenCard extends HTMLElement {
     else if (a === "lateopen") { if (el.dataset.v) this._openSec.add("g:" + el.dataset.v); else this._openSec.delete("ausgaben_zu"); redraw(); setTimeout(() => this.shadowRoot.querySelector(el.dataset.c ? ".item.cancel" : ".item.late")?.scrollIntoView({ block: "center", behavior: "smooth" }), 40); } // ⚠️ Gruppe aufklappen
     else if (a === "setlate") this._send({ type: "settings", settings: { late_on: el.checked } });
     else if (a === "setflag") this._send({ type: "settings", settings: { [el.dataset.v]: el.checked } }); // ⏰ 📅 einfache Schalter
+    else if (a === "sortday") { this._send({ type: "sort_day", kind: el.dataset.v }); this._toast("📅 Nach Tag sortiert"); }
     else if (a === "sec") { const k = el.dataset.v; this._openSec.has(k) ? this._openSec.delete(k) : this._openSec.add(k); redraw(); }
     else if (a === "sheet") { this._sheet = el.dataset.v; this._qSel = null; redraw(); if (["errors", "stats"].includes(this._sheet)) this._loadHealth(); }
     else if (a === "errclear") { this._hass.callWS({ type: "fixkosten/errors_clear", ...this._bk() }).then(() => this._loadHealth(), () => this._toast("📴 Geht nur mit Netz")); }
@@ -2562,11 +2613,11 @@ class FixkostenCard extends HTMLElement {
       return;
     }
     if (a === "potxfer") { // 🔀 Umbuchen in einen anderen Topf
-      const v = parseMoney(data.amount), to = data.to === "konto" ? { id: "konto", name: fkT("Konto") } : this._data?.toepfe?.find((t) => t.id === data.to);
+      const v = parseMoney(data.amount), to = data.to === "konto" ? { id: "konto", name: fkT("Konto") } : data.to === "bar" ? { id: "bar", name: fkT("Bargeld") } : this._data?.toepfe?.find((t) => t.id === data.to);
       if (Number.isNaN(v) || !v || String(data.amount || "").trim() === "") { this._toast("Bitte einen Betrag eintippen"); return; }
       if (!to || to.id === f.dataset.id) { this._toast("Bitte einen anderen Topf wählen"); return; }
       this._open = null; this.shadowRoot.activeElement?.blur(); this._force = true;
-      this._send({ type: "topf_move", id: f.dataset.id, to: to.id, amount: Math.abs(v) }); this._toast(`🔀 ${money(Math.abs(v))} nach „${to.name}“ umgebucht`);
+      this._send({ type: "topf_move", id: f.dataset.id, to: to.id, amount: Math.abs(v) }); this._toast(to.id === "bar" ? `💶 ${money(Math.abs(v))} bar rausgenommen` : `🔀 ${money(Math.abs(v))} nach „${to.name}“ umgebucht`);
       return;
     }
     if (a === "potset") { // ✏️ Stand korrigieren: eigenes Feld, damit „Rausnehmen“ nie aus Versehen den Stand überschreibt
@@ -2727,6 +2778,7 @@ class FixkostenCard extends HTMLElement {
 if (!customElements.get("fixkosten-card")) customElements.define("fixkosten-card", FixkostenCard);
 FixkostenCard.mascotDeco = fkMascotDeco; // 🧪 für Tests: welches Kostüm an welchem Tag
 FixkostenCard.plan = fkPlan; // 🧪 für Tests: Nächste 30 Tage
+FixkostenCard.sortDay = fkSortDay; // 🧪 für Tests: Nach Tag sortieren
 FixkostenCard.verCmp = (a, b) => fkVerCmp(b, a); // 🧪 für Tests: so sortiert „Was ist neu“ (absteigend)
 FixkostenCard.i18n = { fkBlockKey, fkNorm, fkT, skip: FK_SKIP, attrs: FK_ATTRS }; // 🧪 für Tests: Übersetzung
 

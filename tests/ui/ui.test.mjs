@@ -860,12 +860,51 @@ if (new Date().getDate() >= 6) {
   await sr(`h.querySelector('[data-a="sec"][data-v="toepfe"]').click();`);
   await sr(`h.querySelector('.item[data-k="pot"][data-id="t2"]').click();`);
   await p.waitForTimeout(60);
-  check("Umbuchen: Zeile mit anderen Töpfen (ohne sich selbst)", await sr(`const o = [...h.querySelectorAll('form[data-a="potxfer"] select option')].map((x) => x.value); return o.join() === "konto,t1,t3" && !h.querySelector('.potpaid');`));
+  check("Umbuchen: Zeile mit anderen Töpfen (ohne sich selbst)", await sr(`const o = [...h.querySelectorAll('form[data-a="potxfer"] select option')].map((x) => x.value); return o.join() === "konto,bar,t1,t3" && !h.querySelector('.potpaid');`));
   await shot("24-topf-umbuchen.png");
   await sr(`const f = h.querySelector('form[data-a="potxfer"]'); f.to.value = "t3"; f.amount.value = "20"; f.requestSubmit();`);
   await p.waitForTimeout(200);
   check("Umbuchen: 20 von Bargeld nach PayPal, Summe gleich", await p.evaluate(([a, z]) => { const t = fake.data.toepfe; return t.find((x) => x.id === "t2").amount === a - 20 && t.find((x) => x.id === "t3").amount === z + 20 && fake.applied.some((o) => o.type === "topf_move"); }, [t2, t3]) && await p.evaluate(() => toasts.some((t) => /umgebucht/.test(t))));
   await p.evaluate(() => { const c = document.querySelector('#c1'); c._undo = null; c._open = null; c._openSec.clear(); c._force = true; c._render(); });
+}
+
+// 💶 1.0.7-beta.5: Umbuchen nach Bargeld – Topf kleiner, Konto bleibt
+{
+  await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._open = null; c._openSec.clear(); c._openSec.add("toepfe"); c._force = true; c._render(); });
+  const bal = await p.evaluate(() => fake.data.konto.balance), t1 = await p.evaluate(() => fake.data.toepfe.find((x) => x.id === "t1").amount);
+  await sr(`h.querySelector('.item[data-k="pot"][data-id="t1"] .n').click();`);
+  await p.waitForTimeout(80);
+  await sr(`const f = h.querySelector('form[data-a="potxfer"]'); f.to.value = "bar"; f.amount.value = "50"; f.requestSubmit();`);
+  await p.waitForTimeout(200);
+  check("Umbuchen nach Bargeld: Topf −50, Kontostand gleich, Hinweis", await p.evaluate(([b, t]) => fake.data.konto.balance === b && fake.data.toepfe.find((x) => x.id === "t1").amount === t - 50 && fake.applied.some((o) => o.type === "topf_move" && o.to === "bar"), [bal, t1]) && await p.evaluate(() => toasts.some((x) => /bar rausgenommen/.test(x))), await p.evaluate(() => toasts.slice(-2).join(" | ")));
+  await p.evaluate(() => { const c = document.querySelector('#c1'); c._undo = null; c._open = null; c._openSec.clear(); c._force = true; c._render(); });
+  check("Ausgaben: Knopf neben „Wofür?“ ist ein rotes Minus", await sr(`const b = h.querySelector('form[data-a="booking"] .addbtn'); return b.classList.contains("out") && getComputedStyle(b).backgroundColor !== getComputedStyle(h.querySelector('ha-card')).color;`));
+}
+
+// 📅 1.0.7-beta.5: Nach Tag sortieren, „am 02.“, Einnahmen wie Fixkosten · 📊 Wofür ging das Geld?
+{
+  await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.posten.find((x) => x.id === "p3").day = 2; fake.data.einnahmen[0].day = 27; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "edit"; c._openSec.clear(); c._openSec.add("e:posten"); c._openSec.add("e:einnahme"); c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  check("Bearbeiten: Tage zweistellig („am 02.“)", await sr(`return /am 02\\./.test(h.querySelector('.olist[data-list="posten"]').textContent) && !/am 2\\./.test(h.textContent);`));
+  check("Bearbeiten: Einnahmen mit „am 27.“ und Info dahinter", await sr(`const t = h.querySelector('.olist[data-list="einnahme"]').textContent; return /am 27\\./.test(t) && /30\\.01\\.2026/.test(t);`));
+  await sr(`h.querySelector('[data-a="sortday"][data-v="posten"]').click();`);
+  await p.waitForTimeout(150);
+  check("Nach Tag sortieren: Knopf schickt sort_day, Posten mit Tag 02. steht in seiner Gruppe vorn", await p.evaluate(() => fake.applied.some((o) => o.type === "sort_day" && o.kind === "posten")) && await sr(`const rows = [...h.querySelectorAll('.olist[data-list="posten"] > *')]; const g = rows.findIndex((x) => x.classList.contains("gsub")); return /Streaming/.test(rows[g + 1]?.textContent || "");`), await sr(`return [...h.querySelectorAll('.olist[data-list="posten"] > *')].map((x) => x.textContent.slice(0, 20)).join(" | ");`));
+  await shot("32-bearbeiten-nach-tag.png");
+  const order = await p.evaluate(() => { const C = customElements.get("fixkosten-card"); return C.sortDay([{ id: "a" }, { id: "b", day: 5 }, { id: "c" }, { id: "d", day: 1 }], false, undefined, "a").map((x) => x.id).join(""); });
+  check("Sortieren: mit Tag aufsteigend, ohne Tag hinten, gerade Tag entfernt = ganz hinten", order === "dbca", order);
+  await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.bookings.push({ id: "w1", name: "Kino", amount: 60, ts: Date.now(), month: fake.data.month, cleared: true }, { id: "w2", name: "kino", amount: 20, ts: Date.now(), month: fake.data.month, cleared: true }, { id: "w3", name: "Geschenk Oma", amount: 25, ts: Date.now(), month: fake.data.month, cleared: true });
+    fake.data.history = [...(fake.data.history || []), { month: `${fake.data.month.slice(0, 4)}-01`, fix_total: 1, income_total: 1, bookings: 30, available_end: 0, spent: { Kino: 30 } }]; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._openSec.clear(); c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  check("Wofür ging das Geld?: Kasten da, Monat + Jahr erst zu", await sr(`const s = h.querySelector('.sec.spent-by'); return !!s && s.querySelectorAll('.ghead.spt').length === 2 && !s.querySelector('.spr');`));
+  await sr(`h.querySelector('[data-a="sec"][data-v="st:mon"]').click();`);
+  await sr(`h.querySelector('[data-a="sec"][data-v="st:yr"]').click();`);
+  await p.waitForTimeout(80);
+  const sp = await sr(`return [...h.querySelectorAll('.sec.spent-by .spr')].map((x) => x.querySelector('.spn').textContent + "=" + x.querySelector('.spa').textContent.replace(/\s/g, " ")).join(" | ");`);
+  check("Wofür ging das Geld?: Kino zusammengezählt (Groß/klein egal), auch ohne Schnellknopf, Jahr mit Rückblick", /Kino=80,00.€/.test(sp) && /Geschenk Oma=25,00.€/.test(sp) && /Kino=110,00.€/.test(sp), sp);
+  await sr(`h.querySelector('.sec.spent-by').scrollIntoView();`);
+  await shot("33-wofuer-ging-das-geld.png");
+  await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.bookings = fake.data.bookings.filter((b) => !/^w[123]$/.test(b.id)); fake.data.history.pop(); fake.data.posten.find((x) => x.id === "p3").day = 20; delete fake.data.einnahmen[0].day; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "home"; c._openSec.clear(); c._force = true; c._render(); });
 }
 
 // 🐷 1.0.3-beta.4: Topf-Zahl direkt in der Zeile ändern · 🏦 Umbuchen aufs Konto · ↩️ Haken zurücksetzen unter Bearbeiten

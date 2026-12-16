@@ -58,6 +58,7 @@ MAX_DAYS = 70            # 📈 Kontostand-Kurve: so viele Tage merken
 LATE_DAYS = 5            # ⚠️ „Abbuchung fehlt?“: so viele Tage nach dem festen Tag ohne Haken → orange
 MAX_HISTORY = 36          # 📊 Monatsrückblick: so viele Monate merken
 MAX_PRICES = 12           # 📈 Preis-Verlauf: so viele Preisänderungen pro Posten merken
+MAX_SPENT_NAMES = 30  # 📊 so viele „Wofür?“-Namen merkt sich der Rückblick je Monat (Rest = „…“)
 MAX_BELEG_BYTES = 3_000_000  # 📎 Beleg (Foto/PDF): höchstens so groß – als Text (base64) sind das ~4 MB = Grenze einer Home-Assistant-Nachricht
 BELEG_DIR = "fixkosten_belege"  # 📎 Ordner in /config für Beleg-Fotos (nicht öffentlich, nur über die angemeldete Verbindung)
 MAX_SEEN_OPS = 2000       # 🔁 schon verarbeitete Änderungen (gegen doppeltes Nachschicken aus der Offline-App)

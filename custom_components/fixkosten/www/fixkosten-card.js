@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.6";
+const FK_VERSION = "1.0.7-beta.1";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -31,7 +31,7 @@ const FK_GUIDE = [
   { icon: "credit-card-outline", color: "#ff9800", title: "Ausgaben", text: `Etwas bezahlt (Karte, PayPal, bar …), das noch nicht vom Konto abgebucht ist? Schnellknopf antippen (z. B. „Bäckerei“) oder selbst etwas eintippen, Betrag rein, <b>＋</b>. Der Betrag ist <b>sofort</b> von „Verfügbar“ abgezogen.<br>Taucht er auf dem Konto auf: den <b>Kreis vorne</b> antippen (wie bei den Fixkosten) (lange drücken zeigt, was ein Knopf macht). Dann steckt er im Kontostand und fliegt aus der Rechnung. Vertippt? <b>Eintrag antippen</b> = Name und Betrag ändern. Die Schnellknöpfe stellst du in ⚙️ → „Schnellknöpfe“ ein – wie die Kategorien der Einkaufsliste: ＋ Neu, ⠿ ziehen = Reihenfolge, antippen = Name, Farbe und Symbol ändern. Jeder bekommt von selbst eine <b>eigene, feste Farbe</b> (bleibt gleich, auch wenn du die Reihenfolge änderst) – dort kannst du sie auch selbst wählen. Ausgaben, die genauso heißen oder so anfangen (z. B. „PayPal - Claude“), tragen unten die gleiche Farbe. Orange = passt zu keinem Knopf.` },
   { icon: "calculator-variant-outline", color: "#7b1fa2", title: "Taschenrechner", text: `Oben auf 🧮 tippen. Rechnet mit + − × ÷ und %. <b>V</b> setzt „Verfügbar“ ein. Am PC geht auch die <b>Tastatur</b>: Ziffern, + − * /, Komma oder Punkt, Enter = Ergebnis, ⌫ löscht, Esc = C.<br>Das Ergebnis übernimmst du mit einem Tipp als <b>Ausgabe</b>, als <b>Kontostand</b> oder kopierst es.` },
   { icon: "piggy-bank-outline", color: "#e91e63", title: "Töpfe, offene Stände, Konten", text: `<b>🐷 Töpfe:</b> Was wo liegt (Sparkonto, Bargeld zu Hause, PayPal …). Antippen = <b>➖ Rausnehmen</b> oder <b>➕ Zurücklegen</b>. Darunter: <b>Stand korrigieren</b> mit grünem Haken ✓ (z. B. nach dem Nachzählen; leeres Feld = 0). Unter jedem Topf steht, <b>wann</b> er zuletzt geändert wurde. Auf den Namen tippen klappt wieder zu. Was du rausnimmst, steht in Orange als „geliehen“ dabei, bis du es zurücklegst (auch in Teilbeträgen). Kommt es nicht mehr zurück: Topf öffnen und den <b>orangen Zettel antippen</b> → weg. „Komplett“ = Verfügbar + alle Töpfe (also schon ohne offene Fixkosten und Ausgaben).<br><b>🧾 Offene Stände:</b> Was du noch begleichen musst – oder mit <b>„Ich bekomme“</b> (grün) Geld, das dir jemand schuldet (z. B. Kumpel, Rückerstattung). Die Liste ist zugeklappt, oben stehen beide Summen (rot und grün) – Tipp auf die Überschrift klappt sie auf. <b>Neu eintragen</b> wie bei den Ausgaben: oben „Ich muss zahlen“ oder „Ich bekomme“ wählen, Name und Betrag rein, <b>＋</b>. Das neueste Datum steht oben. Unter dem Namen stehen Datum, „ich bekomme“ / „ich muss zahlen“ und die Notiz. <b>Eintrag antippen</b> = Name, Betrag, Datum, Richtung und Notiz ändern (wie bei den Ausgaben). Erledigt oder bekommen? Grünen Haken ✓ antippen. Mit dem Schalter in ⚙️ → „Rechnen &amp; Warnung“ rechnet „Verfügbar“ sie mit: rote gehen ab, grüne kommen dazu. Ohne Schalter sind sie nur Erinnerung.<br><b>🏦 Meine Konten:</b> Deine IBANs. 📋 kopiert sie für Überweisungen.<br><b>💵 Einnahmen</b> sind nur Info und ändern „Verfügbar“ nicht. Mit dem Kreis hakst du ab, ob sie schon auf dem Konto gebucht sind (geht am Monatsanfang wieder auf).` },
-  { icon: "alert-outline", color: "#fb8c00", title: "Abbuchung fehlt, umbuchen, Kurve", text: `<b>⚠️ Nach 5 Tagen noch offen?</b> Hat ein Posten einen <b>festen Tag</b> und ist <b>5 Tage</b> danach noch nicht abgehakt – oder steht eine <b>Ausgabe</b> seit 5 Tagen bei „noch nicht abgebucht“ –, bekommt die Zeile einen <b>roten Rahmen</b> und oben erscheint ein rot umrandeter Hinweis (antippen zeigt die Zeilen). Entweder vergessen zu haken – oder die Bank hat nicht abgebucht. Abschaltbar in ⚙️ → „Rechnen & Warnung“ → „Nach 5 Tagen noch offen? Warnen“.<br><b>⏭️ Wird diesen Monat gar nicht abgebucht?</b> Hinten auf den Betrag tippen → <b>„Diesen Monat aussetzen“</b>. Dann zählt der Posten diesen Monat nicht mit und es gibt keine Warnung. Nächsten Monat ist er von selbst wieder da.<br><b>🔀 Umbuchen:</b> Topf antippen → <b>„Umbuchen nach“</b> → Topf wählen, Betrag rein, ⇄. Das Geld wandert von Topf zu Topf, Konto und „Verfügbar“ bleiben gleich.<br><b>📈 Dein Konto im Monat:</b> Ganz oben im Reiter 📊 Statistik siehst du den Kontostand Tag für Tag: durchgezogen = so war's, gestrichelt = was noch kommt (offene Fixkosten an ihrem Tag). Der Punkt zeigt den engsten Tag.` },
+  { icon: "alert-outline", color: "#fb8c00", title: "Abbuchung fehlt, umbuchen, Kurve", text: `<b>⚠️ Nach 5 Tagen noch offen?</b> Hat ein Posten einen <b>festen Tag</b> und ist <b>5 Tage</b> danach noch nicht abgehakt – oder steht eine <b>Ausgabe</b> seit 5 Tagen bei „noch nicht abgebucht“ –, bekommt die Zeile einen <b>roten Rahmen</b> und oben erscheint ein rot umrandeter Hinweis (antippen zeigt die Zeilen). Entweder vergessen zu haken – oder die Bank hat nicht abgebucht. Abschaltbar in ⚙️ → „Rechnen & Warnung“ → „Nach 5 Tagen noch offen? Warnen“.<br><b>⏭️ Wird diesen Monat gar nicht abgebucht?</b> Hinten auf den Betrag tippen → <b>„Diesen Monat aussetzen“</b>. Dann zählt der Posten diesen Monat nicht mit und es gibt keine Warnung. Nächsten Monat ist er von selbst wieder da.<br><b>🔀 Umbuchen:</b> Topf antippen → <b>„Umbuchen nach“</b> → Topf wählen, Betrag rein, ⇄. Das Geld wandert von Topf zu Topf, Konto und „Verfügbar“ bleiben gleich.<br><b>📈 Dein Konto im Monat:</b> Ganz oben im Reiter 📊 Statistik siehst du den Kontostand Tag für Tag: durchgezogen = so war's, gestrichelt = was noch kommt (offene Fixkosten an ihrem Tag). Der Punkt zeigt den engsten Tag.<br><b>📅 Nächste 30 Tage:</b> Darunter die Liste, was in den nächsten 30 Tagen abgeht (auch aus dem nächsten Monat), mit Summe und Kontostand danach. Einnahmen stehen grün dazwischen, wenn ihr Datum einen Tag hat (z. B. „am 1.“).<br><b>⏰ Kündigungs-Wecker:</b> Beim Posten „Vertrag läuft bis“ und „Kündigungsfrist“ eintragen. 30 Tage vor dem letzten Kündigungstag meldet die Karte „⏰ kündigen bis …“. Gekündigt? „schon gekündigt“ anhaken.` },
   { icon: "piggy-bank-outline", color: "#e91e63", title: "Töpfe direkt ändern, aufs Konto umbuchen, Bearbeiten", text: `<b>🐷 Topf-Zahl direkt ändern:</b> In der Übersicht bei einem Topf auf die <b>Zahl</b> tippen – sie wird zum Eingabefeld, neue Zahl rein, ✓ oder Enter. Daneben tippen = abbrechen.<br><b>🏦 Aufs Konto umbuchen:</b> Topf-Namen antippen → „Umbuchen nach“ → <b>🏦 Konto</b>. Der Topf wird kleiner, der Kontostand und „Verfügbar“ steigen – endgültig (anders als ➖, das ist „geliehen“ mit oranger Erinnerung).<br><b>📂 Bearbeiten aufgeräumt:</b> Alle Abschnitte sind zugeklappt, Antippen klappt auf. Die <b>Gruppen</b> stehen jetzt bei den Fixkosten (＋ Gruppe). <b>↩️ Haken zurücksetzen</b> gibt es dort je bei Fixkosten und bei Einnahmen (nicht mehr in ⚙️).` },
   { icon: "pencil-outline", color: "#00897b", title: "Bearbeiten", text: `Unter <b>„Bearbeiten“</b> legst du alles an (＋ Neu) oder tippst einen Eintrag zum Ändern an. Posten können auf <b>bestimmte Monate</b> beschränkt werden (z. B. Kfz-Steuer nur im März) oder <b>pausiert</b> werden. Neue Gruppen bekommen einen Starttag (1–28).<br><b>Reihenfolge ändern:</b> am Griff ⠿ vorne ziehen. Fixkosten kannst du so auch in eine andere Gruppe schieben. Das klappt auch bei Gruppen, Töpfen, Einnahmen, offenen Ständen und Konten.` },
   { icon: "chart-bar", color: "#5e35b1", title: "Rückblick", text: `Am Monatsende merkt sich die Karte den Monat von selbst: Fixkosten, Ausgaben, Einnahmen und was am Ende übrig war (bis zu 3 Jahre). Du findest ihn im Reiter <b>📊 Statistik</b> (und in ⚙️ → Daten → Rückblick). Dort stehen auch Durchschnitt, bester und schlechtester Monat, Vergleich zum Vormonat und Vorjahr, die Jahressumme und wie viel Prozent deines Einkommens für Fixkosten weggehen.` },
@@ -47,6 +47,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.7-beta.1", "📅 <b>Nächste 30 Tage:</b> Neu im Reiter 📊 Statistik unter der Kurve – eine Liste, was in den nächsten 30 Tagen abgeht, mit Datum und Betrag, auch schon aus dem nächsten Monat. Unten steht die Summe und ungefähr, was danach noch auf dem Konto ist. Einnahmen stehen grün dazwischen (abschaltbar in ⚙️ → Rechnen &amp; Warnung), ganz ausblenden geht in ⚙️ → Ansicht. · ⏰ <b>Kündigungs-Wecker:</b> Beim Posten jetzt „Vertrag läuft bis“, „Kündigungsfrist“ und „Verlängert sich um“ eintragen. 30 Tage vor dem letzten Kündigungstag steht oben und am Posten „⏰ kündigen bis …“ – gegen die heimliche Verlängerung. Schon gekündigt? Haken bei „schon gekündigt“, dann zählt der Posten nach dem Laufzeit-Ende nicht mehr mit. Neuer Sensor „Bald kündigen“ für eigene Handy-Meldungen."],
   ["1.0.6", "🎉 <b>Offizielle Version 1.0.6:</b> Die Beta ist jetzt fest drin – danke fürs Testen! · 🔧 <b>Frische Werkzeuge im Hintergrund:</b> Die automatische Prüfung auf GitHub nutzt die neueste Version vom Node-Werkzeug (setup-node 7). In der Karte ändert sich nichts – nur die Technik dahinter bleibt aktuell."],
   ["1.0.6-beta.1", "🔧 <b>Frische Werkzeuge im Hintergrund:</b> Die automatische Prüfung auf GitHub nutzt jetzt die neueste Version vom Node-Werkzeug (setup-node 7, vorgeschlagen vom 🐶 Wachhund Dependabot). In der Karte ändert sich nichts – nur die Technik dahinter bleibt aktuell."],
   ["1.0.5", "🎉 <b>Offizielle Version 1.0.5:</b> Alles aus 3 Betas ist jetzt fest drin – danke fürs Testen! · 🗓️ <b>Neuen Monat starten:</b> Ab dem 20. startet der Fixkosten-Knopf schon den nächsten Monat (z. B. am Gehaltstag) – Posten nur für diesen Monat zählen sofort mit, der alte Monat kommt in die Statistik · 📜 <b>Ziehen scrollt am Rand mit:</b> Zeile am Griff ⠿ nach ganz oben oder unten ziehen – die Seite rollt von selbst hinterher · 🇬🇧 <b>Englische Anleitung komplett</b>, so ausführlich wie die deutsche"],
@@ -158,7 +159,7 @@ const CALMKEY = "fixkosten_calm"; // 🧘 Ruhiger Modus – nur dieses Gerät
 const THEMEKEY = "fkapp_theme";   // 🌓 Hell / Dunkel – nur in der Offline-App
 const fkTheme = () => { try { return localStorage.getItem(THEMEKEY) || "auto"; } catch (_) { return "auto"; } };
 // 👁️ Was man für alle ausblenden kann (gleiche Schlüssel wie VIEW_KEYS in manager.py)
-const FK_VIEW = [["ausgaben", "credit-card-outline", "Ausgaben", "Schnellknöpfe, Eingabe und Liste"], ["fixkosten", "calendar-month-outline", "Fixkosten-Gruppen", "„ab dem 1.“, „ab dem 15.“ …"], ["einnahmen", "cash-plus", "Einnahmen", "Lohn & Co. zum Abhaken"], ["staende", "file-document-alert-outline", "Offene Stände", "was du noch zahlen musst oder bekommst"], ["toepfe", "piggy-bank-outline", "Töpfe", "Sparkonto, Bargeld …"], ["konten", "bank-outline", "Meine Konten", "IBANs zum Kopieren"]];
+const FK_VIEW = [["ausgaben", "credit-card-outline", "Ausgaben", "Schnellknöpfe, Eingabe und Liste"], ["fixkosten", "calendar-month-outline", "Fixkosten-Gruppen", "„ab dem 1.“, „ab dem 15.“ …"], ["einnahmen", "cash-plus", "Einnahmen", "Lohn & Co. zum Abhaken"], ["staende", "file-document-alert-outline", "Offene Stände", "was du noch zahlen musst oder bekommst"], ["toepfe", "piggy-bank-outline", "Töpfe", "Sparkonto, Bargeld …"], ["konten", "bank-outline", "Meine Konten", "IBANs zum Kopieren"], ["plan", "calendar-clock", "Nächste 30 Tage", "in 📊 Statistik: was wann abgeht"]];
 const OKEY = "fixkosten_offen"; // 📂 alter Merkzettel fürs Aufklappen (wird nicht mehr benutzt, nur noch weggeräumt)
 
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -490,9 +491,31 @@ function countsThisMonth(d, it) {
   if (it.active === false) return false;
   if (d.skip?.[it.id]) return false; // ⏭️ diesen Monat ausgesetzt – zählt nirgends mit, keine Warnung
   if (it.until && ratesLeft(d, it) < 1) return false;
+  if (it.cancelled && it.contract_end && String(d.month || monthKey()) > String(it.contract_end).slice(0, 7)) return false; // ✂️ gekündigt: nach dem letzten Laufzeit-Monat ist Schluss
   const m = it.months || [];
   return !m.length || m.includes(Number(String(d.month || monthKey()).slice(5, 7)));
 }
+// ⏰ Kündigungs-Wecker (genau wie cancel_info/cancel_soon in manager.py): „Läuft bis“ minus Kündigungsfrist = letzter Kündigungstag.
+// Verpasst? Dann verlängert sich der Vertrag um „Verlängerung“ Monate (Standard 12) und der Wecker fängt von vorne an.
+const FK_CANCEL_DAYS = 30;
+const fkAddMonths = (t, n) => { const y = t.getFullYear(), m = t.getMonth() + n, last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(t.getDate(), last)); };
+const fkIso = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+function fkCancelInfo(it, now = new Date()) {
+  if (!it.contract_end || it.notice == null || it.notice === "") return null;
+  const [y, m, dd] = String(it.contract_end).split("-").map(Number);
+  if (!y || !m || !dd) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), renew = Number(it.renew ?? 12) || 0, notice = Number(it.notice) || 0;
+  let end = new Date(y, m - 1, dd), dl = fkAddMonths(end, -notice);
+  for (let i = 0; i < 600 && dl < today && renew > 0 && !it.cancelled; i++) { end = fkAddMonths(end, renew); dl = fkAddMonths(end, -notice); }
+  return { end: fkIso(end), deadline: fkIso(dl), days: Math.round((dl - today) / 86400000) };
+}
+function cancelSoon(d, now = new Date()) {
+  if (d.settings?.cancel_on === false) return [];
+  return (d.posten || []).filter((p) => !p.cancelled && p.active !== false).map((p) => ({ id: p.id, name: p.name, group: p.group, amount: p.amount, ...(fkCancelInfo(p, now) || { days: -1 }) }))
+    .filter((x) => x.deadline && x.days >= 0 && x.days <= FK_CANCEL_DAYS).sort((a, b) => (a.deadline < b.deadline ? -1 : 1));
+}
+const fkL = (de, en) => (FK_LANG === "en" ? en : de); // Texte mit Zahlen gleich zweisprachig (das Wörterbuch kann keine Zahlen)
+const fkDmy = (iso) => { const [y, m, dd] = String(iso || "").split("-"); return dd ? `${dd}.${m}.${y}` : ""; };
 // 🗓️ „Neuen Monat starten“ (Gehaltstag): ab dem 20. darf man den nächsten Monat schon von Hand anfangen – einmal pro Monat
 const FK_NEW_MONTH_DAY = 20;
 const MONTHS_LONG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -548,10 +571,52 @@ function summary(d) {
     fix_total: fixTotal, fix_open: fixOpen, fix_paid: fixTotal - fixOpen, income_total: incomeTotal, surplus: incomeTotal - fixTotal,
     bookings_open: bookingsOpen, bookings_month: bookingsMonth, pots_total: pots, debts, claims, total: pots + available,
     warn: d.settings?.warn_enabled !== false && available < (d.settings?.warn_below || 0), pots_lent: d.toepfe.reduce((x, t) => x + (Number(t.lent) || 0), 0), next, groups: gi,
-    late: lateItems(d), late_bookings: lateBookings(d),
+    late: lateItems(d), late_bookings: lateBookings(d), cancel: cancelSoon(d),
   };
 }
 const fkR2 = (v) => Math.round(v * 100) / 100;
+// 📅 Nächste 30 Tage (1.0.7-beta.1): was wann abgeht (und reinkommt) – auch über den Monatswechsel.
+// Laufender Monat = mit Haken, Sonderpreis und „aussetzen“; die Monate danach = gespeicherter Preis, ohne Haken.
+// Offene Posten, deren Tag schon vorbei ist, stehen bei „heute“ (genau wie bei der Kurve). Einnahmen, deren Tag vorbei ist, fehlen (sind meist schon da).
+// Einnahmen haben nur ein Info-Datum: die erste Zahl mit Punkt („30.01.2026“ → 30., „monatlich am 1.“ → 1.); ohne Zahl = nicht drin.
+const fkIncDay = (t) => { const m = String(t || "").match(/(\d{1,2})\./); const n = m ? Number(m[1]) : 0; return n >= 1 && n <= 31 ? n : 0; };
+function fkPlan(d, now = new Date(), days = 30) {
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), end = new Date(t0); end.setDate(end.getDate() + days - 1);
+  const rows = [], groups = d.groups || [], withInc = d.settings?.plan_income !== false;
+  let noDay = 0, mk = d.month || monthKey(now);
+  const at = (key, day) => { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, Math.min(day, new Date(y, m, 0).getDate())); };
+  for (let i = 0; i < 3; i++, mk = fkNextMonth(mk)) {
+    const first = i === 0, dm = first ? d : { ...d, month: mk, skip: {}, month_price: {} };
+    for (const p of d.posten || []) {
+      if (!countsThisMonth(dm, p) || (first && d.paid?.[p.id]?.paid)) continue;
+      const day = p.day ? Number(p.day) : Number(groups.find((g) => g.id === p.group)?.start_day || 1);
+      let dt = at(mk, day), late = false;
+      if (dt < t0) { if (!first) continue; dt = t0; late = true; }
+      if (dt <= end) rows.push({ date: dt, name: p.name, amount: -(first ? pamt(d, p) : p.amount), kind: "fix", late, id: p.id });
+    }
+    if (!withInc) continue;
+    for (const e of d.einnahmen || []) {
+      if (!countsThisMonth(dm, e) || (first && d.received?.[e.id]?.paid)) continue;
+      const day = fkIncDay(e.date);
+      if (!day) { if (first) noDay++; continue; }
+      const dt = at(mk, day);
+      if (dt < t0) continue; // 💵 schon vorbei = meist längst auf dem Konto (Einnahmen-Haken sind nur Info) – nicht doppelt zählen
+      if (dt <= end) rows.push({ date: dt, name: e.name, amount: Number(e.amount) || 0, kind: "inc", late: false, id: e.id });
+    }
+  }
+  const open = (d.bookings || []).filter((b) => !b.cleared), openSum = open.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+  if (openSum) rows.push({ date: t0, name: `${open.length}`, amount: -openSum, kind: "book", late: false });
+  if (d.settings?.cancel_on !== false) for (const p of d.posten || []) { // ⏰ letzter Kündigungstag steht mit drin (ohne Betrag)
+    const ci = p.cancelled || p.active === false ? null : fkCancelInfo(p, now);
+    if (!ci || ci.days < 0 || ci.days >= days) continue;
+    const [y, m, dd] = ci.deadline.split("-").map(Number);
+    rows.push({ date: new Date(y, m - 1, dd), name: p.name, amount: 0, kind: "cancel", late: false, id: p.id });
+  }
+  rows.sort((a, b) => a.date - b.date || (a.amount > 0) - (b.amount > 0) || a.name.localeCompare(b.name));
+  const out = fkR2(-rows.filter((r) => r.amount < 0).reduce((a, r) => a + r.amount, 0)), inc = fkR2(rows.filter((r) => r.amount > 0).reduce((a, r) => a + r.amount, 0));
+  const bal = Number(d.konto?.balance) || 0;
+  return { rows, out, inc, start: t0, end, balance: bal, after: fkR2(bal - out + inc), noDay, withInc };
+}
 // Eine Änderung schon mal hier anwenden (damit man sofort sieht, was passiert – auch ohne Netz)
 const KIND = { posten: "posten", einnahme: "einnahmen", topf: "toepfe", stand: "staende", konto: "konten", gruppe: "groups" };
 function applyLocal(d, op) {
@@ -834,6 +899,11 @@ form.add input.amount { text-align:right; }
 .stile { display:flex; flex-direction:column; gap:2px; padding:10px; border-radius:12px; background:color-mix(in srgb, var(--primary-text-color, #000) 5%, transparent); min-width:0; }
 .stile b { font-size:1.05em; overflow-wrap:anywhere; } .stile small { color:var(--secondary-text-color); font-size:.78em; }
 .trend { font-weight:700; white-space:nowrap; } .trend.up { color:var(--error-color, #e53935); } .trend.down { color:var(--success-color, #43a047); }
+.plan { display:flex; flex-direction:column; gap:2px; margin:4px 0 6px; }
+.prow { display:grid; grid-template-columns:78px 1fr auto; gap:8px; align-items:center; padding:6px 8px; border-radius:10px; background:color-mix(in srgb, var(--fk-red) 6%, transparent); }
+.prow.inc { background:color-mix(in srgb, var(--fk-green) 9%, transparent); } .prow.cancel { background:color-mix(in srgb, #fb8c00 12%, transparent); }
+.prow .pd { font-size:.85em; color:var(--secondary-text-color); white-space:nowrap; } .prow .pn { min-width:0; overflow-wrap:anywhere; } .prow .pn .meta { display:block; } .prow .pa { font-weight:600; white-space:nowrap; }
+.psum { display:flex; justify-content:space-between; padding:2px 8px; } .psum.end { border-top:1px solid var(--divider-color, rgba(127,127,127,.3)); margin-top:4px; padding-top:6px; } .psum.end b { font-size:1.15em; }
 .share { margin:0 2px 6px; } .share b { font-size:1.3em; } .share.small b { font-size:1em; }
 .sharebar { height:10px; border-radius:6px; background:color-mix(in srgb, var(--primary-text-color, #000) 8%, transparent); overflow:hidden; margin:0 2px 6px; } .sharebar i { display:block; height:100%; border-radius:6px; }
 .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--secondary-text-color); margin:6px 4px; }
@@ -1331,6 +1401,8 @@ class FixkostenCard extends HTMLElement {
     // ⚠️ „Abbuchung fehlt?“ – oben ein kleiner oranger Hinweis, weil die Gruppen zugeklappt sind. Antippen klappt die Gruppe auf.
     // ⚠️ Nach 5 Tagen noch offen? Fixkosten mit festem Tag + Ausgaben, die noch nicht abgebucht sind – roter Rahmen (Marco)
     const vw = d.settings.view || {}, late = vw.fixkosten !== false ? s.late || [] : [], lateB = vw.ausgaben !== false ? s.late_bookings || [] : [];
+    const canc = vw.fixkosten !== false ? cancelSoon(d) : []; // ⏰ Kündigungs-Wecker (immer frisch gerechnet – Datum zählt, nicht der Monat)
+    if (canc.length) h += `<button class="latehint click cancelhint" data-a="lateopen" data-v="${esc(canc[0].group || "-")}" data-c="1" title="Antippen = zeigen">${ic("alarm")}<span class="lines"><span translate="no"><b>${canc.length === 1 ? fkL("Bald kündigen?", "Cancel soon?") : fkL(`${canc.length} Verträge bald kündigen?`, `${canc.length} contracts to cancel soon?`)}</b> ${canc.map((x) => `<span data-user>${esc(x.name)}</span> (${fkL("bis", "by")} ${esc(fkDmy(x.deadline))}${x.days === 0 ? fkL(", heute!", ", today!") : x.days === 1 ? fkL(", morgen", ", tomorrow") : fkL(`, noch ${x.days} Tage`, `, ${x.days} days left`)})`).join(" · ")}</span><span class="small">Sonst verlängert sich der Vertrag. Gekündigt? Am Posten „schon gekündigt“ anhaken.</span></span></button>`;
     if (late.length || lateB.length) {
       const lines = [];
       if (late.length) lines.push(`<span><b>${late.length === 1 ? "Abbuchung fehlt?" : `${late.length} Abbuchungen fehlen?`}</b> ${late.map((x) => `${esc(x.name)} (am ${x.day}.)`).join(" · ")}</span>`);
@@ -1436,14 +1508,18 @@ class FixkostenCard extends HTMLElement {
     const special = d.month_price?.[p.id], mon = this._monthName(d.month).split(" ")[0];
     const mpOpen = this._open?.kind === "mprice" && this._open.id === p.id;
     const late = !on && (d.summary?.late || []).some((x) => x.id === p.id); // ⚠️ Abbuchung fehlt?
+    const ci = p.cancelled ? null : fkCancelInfo(p), cSoon = !!ci && d.settings.cancel_on !== false && !paused && ci.days >= 0 && ci.days <= FK_CANCEL_DAYS; // ⏰ Kündigungs-Wecker
+    const cTag = p.cancelled && p.contract_end ? `<span class="tag" translate="no" title="${fkL("Schon gekündigt – nach dem Laufzeit-Ende zählt der Posten nicht mehr", "Already cancelled – after the end of the term the item stops counting")}">✂️ ${fkL("gekündigt zum", "cancelled as of")} ${esc(fkDmy(p.contract_end))}</span>`
+      : cSoon ? `<span class="tag late" translate="no" title="${fkL(`Läuft bis ${esc(fkDmy(ci.end))} – sonst verlängert er sich`, `Runs until ${esc(fkDmy(ci.end))} – otherwise it renews`)}">⏰ ${fkL("kündigen bis", "cancel by")} ${esc(fkDmy(ci.deadline))}</span>`
+      : ci ? `<span class="tag" translate="no" title="${fkL("Läuft bis", "Runs until")} ${esc(fkDmy(ci.end))}">📄 ${fkL("kündbar bis", "cancellable until")} ${esc(fkDmy(ci.deadline))}</span>` : "";
     const mpForm = () => { // 💶 Preis nur für diesen Monat – klappt UNTER der Zeile auf, die Zeile bleibt stehen (wie in der Einkaufsliste)
       return `<form class="edit potbox" data-a="mpsave" data-id="${esc(p.id)}" style="--cc:${gcol(d, p.group)}"><div class="pothead" data-a="cancel" title="Zuklappen">Normal ${this._m(p.amount)}</div>
         <div class="potrow set${special != null ? " mp3" : ""}"><span class="potlbl">Nur im ${esc(mon)}</span><input name="amount" class="amount" inputmode="decimal" autocomplete="off" aria-label="Preis nur diesen Monat" value="${numDe(pamt(d, p))}"><button class="iconbtn potbtn okbtn" type="submit" title="Preis nur für diesen Monat speichern" aria-label="speichern">${ic("check-bold")}${this._lb("speichern")}</button>${special != null ? `<button type="button" class="iconbtn potbtn" data-a="mpreset" data-id="${esc(p.id)}" title="Wieder normaler Preis" aria-label="normaler Preis">${ic("restore")}${this._lb("normal")}</button>` : ""}<button type="button" class="iconbtn potbtn" data-a="cancel" title="Abbrechen" aria-label="Abbrechen">${ic("close")}${this._lb("abbrechen")}</button></div>
         <p class="small">Gilt nur diesen Monat. Nächsten Monat ist wieder ${this._m(p.amount)} da.</p>
         <div class="btnrow">${skipped ? `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="0">${ic("restore")}Doch abbuchen</button>` : `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="1">${ic("skip-next")}Diesen Monat aussetzen</button>`}</div></form>`;
     };
-    return `<div class="item ${on ? "done" : ""} ${mpOpen ? "opened" : ""} ${paused ? "paused" : ""} ${late ? "late" : ""}" style="--cc:${late ? "#fb8c00" : gcol(d, p.group)}">${paused ? `<span class="chk on" title="pausiert – zählt nicht mit">${ic("pause")}</span>` : skipped ? `<span class="chk on" title="diesen Monat ausgesetzt – zählt nicht mit">${ic("skip-next")}</span>` : `<button class="chk ${on ? "on" : ""}" data-a="paid" data-id="${esc(p.id)}" aria-label="abhaken">${on ? ic("check") : ""}</button>`}
-      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${p.day}.</span>` : ""}${late ? `<span class="tag late" title="Seit dem ${p.day}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
+    return `<div class="item ${on ? "done" : ""} ${mpOpen ? "opened" : ""} ${paused ? "paused" : ""} ${late ? "late" : ""} ${cSoon ? "cancel" : ""}" style="--cc:${late || cSoon ? "#fb8c00" : gcol(d, p.group)}">${paused ? `<span class="chk on" title="pausiert – zählt nicht mit">${ic("pause")}</span>` : skipped ? `<span class="chk on" title="diesen Monat ausgesetzt – zählt nicht mit">${ic("skip-next")}</span>` : `<button class="chk ${on ? "on" : ""}" data-a="paid" data-id="${esc(p.id)}" aria-label="abhaken">${on ? ic("check") : ""}</button>`}
+      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${p.day}.</span>` : ""}${late ? `<span class="tag late" title="Seit dem ${p.day}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
       <div class="amt ${paused ? "" : "click"}" ${paused ? "" : `data-a="mprice" data-id="${esc(p.id)}" title="Antippen = Preis nur für diesen Monat ändern"`}>${this._m(-pamt(d, p), "neg")}</div></div>${mpOpen ? mpForm() : ""}`;
   }
   // 💳 „noch 3 Raten“ / „letzte Rate“ / „abbezahlt 🎉“
@@ -1608,6 +1684,11 @@ class FixkostenCard extends HTMLElement {
         const MON = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
         f.push(`<label>Raten bis (letzter Monat, leer = keine Raten)<span style="display:flex;gap:6px"><select name="until_m" style="flex:1"><option value="">– keine Raten –</option>${MON.map((n, i) => `<option value="${String(i + 1).padStart(2, "0")}" ${Number(um) === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select><select name="until_y" style="flex:none;width:auto">${years.map((y) => `<option value="${y}" ${String(y) === (uy || String(y0)) ? "selected" : ""}>${y}</option>`).join("")}</select></span></label>`);
       }
+      // ⏰ Kündigungs-Wecker: Laufzeit-Ende, Frist und Verlängerung (alles freiwillig)
+      f.push(`<label>Vertrag läuft bis (leer = kein Wecker)<input name="contract_end" type="date" value="${esc(it.contract_end || "")}"></label>`);
+      f.push(`<label>Kündigungsfrist (Monate)<input name="notice" type="number" min="0" max="24" inputmode="numeric" placeholder="z. B. 3" value="${it.notice ?? ""}"></label>`);
+      f.push(`<label>Verlängert sich um (Monate, 0 = gar nicht)<input name="renew" type="number" min="0" max="36" inputmode="numeric" placeholder="12" value="${it.renew ?? ""}"></label>`);
+      f.push(`<label class="wide" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" class="swchk" name="cancelled" ${it.cancelled ? "checked" : ""}> schon gekündigt (kein Wecker, nach dem Laufzeit-Ende zählt er nicht mehr)</label>`);
       f.push(`<label>Zahlart<select name="pay">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${k === (it.pay || "keine") ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>`);
     }
     if (kind === "einnahme") f.push(`<label>Datum / Info<input name="date" value="${esc(it.date || "")}" placeholder="z. B. 30.01.2026"></label>`);
@@ -1645,6 +1726,7 @@ class FixkostenCard extends HTMLElement {
       return `<span class="trend ${good ? "down" : "up"}">${Math.abs(p)} % ${p > 0 ? L("mehr", "more") : L("weniger", "less")}</span> ${L("als", "than")}`;
     };
     let h = this._curveHtml(d, L, head, help);
+    if ((d.settings.view || {}).plan !== false) h += this._planHtml(d, L, head, help); // 📅 Nächste 30 Tage (ausblendbar in 👁️ Ansicht)
     if (hist.length) {
       const best = hist.reduce((a, x) => (x.available_end > a.available_end ? x : a)), worst = hist.reduce((a, x) => (x.available_end < a.available_end ? x : a));
       const sp = avg(spent), inc = avg((x) => x.income_total || 0), left = avg((x) => x.available_end || 0);
@@ -1746,6 +1828,30 @@ class FixkostenCard extends HTMLElement {
       <p class="share">${say}</p>${svg}
       <div class="legend"><span><i class="lpast"></i>${L("so war's", "so far")}</span><span><i class="lfut"></i>${L("kommt noch", "still to come")}</span><span>${L("Monatsende", "Month end")}: <b>${amt(end)}</b></span></div>
       ${help("Die Linie zeigt deinen Kontostand Tag für Tag. <b>Durchgezogen</b> = so stand dein Konto (die Karte merkt sich jeden Tag den Kontostand, den du einträgst). <b>Gestrichelt</b> = Vorschau: offene Ausgaben gehen heute ab, offene Fixkosten an ihrem Tag (fester Tag, sonst der Starttag der Gruppe). Einnahmen zählen erst, wenn du den neuen Kontostand einträgst – darum endet die Linie bei „Verfügbar“. Finger oder Maus auf einen Tag zeigt den Betrag.", "The line shows your balance day by day. <b>Solid</b> = what your account showed (the card remembers the balance you enter every day). <b>Dashed</b> = forecast: open expenses go off today, open fixed costs on their day (fixed day, otherwise the group’s start day). Income only counts once you enter the new balance – that’s why the line ends at “Available”. Touch or hover a day to see the amount.")}</div>`;
+  }
+  // 📅 Nächste 30 Tage: Liste „Datum · Posten · Betrag“ mit Summe – rot = geht ab, grün = kommt rein
+  _planHtml(d, L, head, help) {
+    const P = fkPlan(d), loc = fkLoc(), en = FK_LANG === "en";
+    const dd = (t) => t.toLocaleDateString(loc, { weekday: "short", day: "2-digit", month: "2-digit" });
+    const today = P.start.getTime();
+    const rows = P.rows.map((r) => {
+      if (r.kind === "cancel") return `<div class="prow cancel"><span class="pd">${r.date.getTime() === today ? L("heute", "today") : esc(dd(r.date))}</span><span class="pn">${L(`Letzter Tag: <b>${esc(r.name)}</b> kündigen`, `Last day to cancel <b>${esc(r.name)}</b>`)}</span><span class="pa">⏰</span></div>`;
+      const name = r.kind === "book" ? L(`Offene Ausgaben (${r.name})`, `Open expenses (${r.name})`) : esc(r.name);
+      const tag = r.late ? `<span class="tag late">${L("schon fällig", "already due")}</span>` : r.kind === "book" ? `<span class="tag">${L("noch nicht abgebucht", "not yet debited")}</span>` : "";
+      return `<div class="prow ${r.kind}"><span class="pd">${r.date.getTime() === today ? L("heute", "today") : esc(dd(r.date))}</span><span class="pn">${name}${tag ? `<span class="meta">${tag}</span>` : ""}</span><span class="pa">${this._m(r.amount, r.amount < 0 ? "neg" : "pos")}</span></div>`;
+    }).join("");
+    const bis = esc(P.end.toLocaleDateString(loc, { day: "2-digit", month: "2-digit" }));
+    const say = P.rows.length
+      ? L(`Bis zum <b>${bis}</b> gehen noch <b style="color:var(--fk-red)">${this._m(P.out)}</b> weg.`, `Until <b>${bis}</b>, <b style="color:var(--fk-red)">${this._m(P.out)}</b> will still go out.`)
+      : L("🎉 In den nächsten 30 Tagen geht nichts mehr ab.", "🎉 Nothing goes out in the next 30 days.");
+    return `<div class="sec">${head("calendar-clock", "#3949ab", L("Nächste 30 Tage", "Next 30 days"))}
+      <p class="share">${say}</p>
+      ${rows ? `<div class="plan">${rows}</div>` : ""}
+      ${P.rows.length ? `<div class="psum"><span>${L("Geht ab", "Going out")}</span><b>${this._m(-P.out, "neg")}</b></div>
+      ${P.withInc && P.inc ? `<div class="psum"><span>${L("Kommt rein", "Coming in")}</span><b>${this._m(P.inc, "pos")}</b></div>` : ""}
+      <div class="psum end"><span>${L("Konto danach ungefähr", "Account afterwards, roughly")}</span><b>${this._m(P.after, P.after < 0 ? "neg" : "")}</b></div>` : ""}
+      ${P.noDay ? `<p class="small">${L(`${P.noDay} ${P.noDay === 1 ? "Einnahme hat" : "Einnahmen haben"} kein Datum mit Tag (z. B. „am 1.“) und ${P.noDay === 1 ? "fehlt" : "fehlen"} hier.`, `${P.noDay} income ${P.noDay === 1 ? "entry has" : "entries have"} no date with a day (e.g. “on the 1.”) and ${P.noDay === 1 ? "is" : "are"} missing here.`)}</p>` : ""}
+      ${help(`Alles, was in den nächsten 30 Tagen abgeht – auch schon aus dem nächsten Monat. <b>Diesen Monat</b> zählen nur offene Posten (ohne Haken), mit Sonderpreis und ohne ausgesetzte. <b>Danach</b> gilt der gespeicherte Preis, „Nur in diesen Monaten“ und „Raten bis“ werden beachtet. Ohne festen Tag zählt der Starttag der Gruppe. Offene Ausgaben gehen heute ab. <b>Einnahmen</b> (grün) brauchen beim Datum einen Tag wie „am 1.“ – abschaltbar in ⚙️ → Rechnen &amp; Warnung. Ganz ausblenden: ⚙️ → Ansicht.`, `Everything going out in the next 30 days – including next month. <b>This month</b> only open items count (no tick), with their one-off price and without skipped ones. <b>After that</b> the saved price applies, “Only in these months” and “Instalments until” are respected. Without a fixed day the group's start day counts. Open expenses go out today. <b>Income</b> (green) needs a day in its date like “on the 1.” – can be switched off in ⚙️ → Calculation &amp; warning. Hide it completely: ⚙️ → View.`)}</div>`;
   }
   _histView(d) {
     const hist = [...(d.history || [])].slice(-12);
@@ -1889,6 +1995,9 @@ class FixkostenCard extends HTMLElement {
         <p class="small help">An = die roten <b>🧾 „Ich muss zahlen“</b> gehen von „Verfügbar“ ab, die grünen <b>„Ich bekomme“</b> kommen dazu. Aus = beide sind nur Erinnerung und zählen nicht mit.</p>
         <label class="switch"><span>${ic("alert-outline")}Nach 5 Tagen noch offen? Warnen</span><input type="checkbox" class="swchk" data-a="setlate" ${st.late_on !== false ? "checked" : ""}></label>
         <p class="small help">Rot umrandet wird, was <b>5 Tage</b> lang offen ist: Fixkosten mit <b>festem Tag</b>, die 5 Tage danach noch keinen Haken haben, und <b>Ausgaben</b>, die seit 5 Tagen „noch nicht abgebucht“ sind. Vergessen zu haken – oder hat die Bank nicht abgebucht?</p>
+        <label class="switch"><span>${ic("alarm")}Kündigungs-Wecker</span><input type="checkbox" class="swchk" data-a="setflag" data-v="cancel_on" ${st.cancel_on !== false ? "checked" : ""}></label>
+        <p class="small help">Hat ein Posten <b>„Vertrag läuft bis“</b> und eine <b>Kündigungsfrist</b>, meldet die Karte <b>30 Tage vor dem letzten Kündigungstag</b> „⏰ kündigen bis …“ (oben und am Posten). Verpasst? Dann verlängert sich der Vertrag (Standard 12 Monate) und der Wecker fängt von vorne an.</p>
+        <label class="switch"><span>${ic("cash-plus")}Einnahmen in „Nächste 30 Tage“ zeigen</span><input type="checkbox" class="swchk" data-a="setflag" data-v="plan_income" ${st.plan_income !== false ? "checked" : ""}></label>
         <label class="switch"><span>${ic("bell-outline")}Warnung an (Warn-Sensor)</span><input type="checkbox" class="swchk" data-a="setwarnon" ${st.warn_enabled !== false ? "checked" : ""}></label>
         ${st.warn_enabled === false ? "" : `<div class="switch"><span>${ic("alert-circle-outline")}Warnen, wenn „Verfügbar“ unter</span><span><input data-a="setwarn" inputmode="decimal" value="${numDe(st.warn_below ?? 0)}" style="width:90px;text-align:right"> ${FK_MONEY.sym}</span></div>`}
         <div class="switch"><span>${ic("cash-multiple")}Währung</span><select data-a="setcur" style="width:auto;max-width:60%">${Object.entries(FK_CUR).map(([c, n]) => `<option value="${c}" ${(st.currency || "EUR") === c ? "selected" : ""}>${n}</option>`).join("")}</select></div>
@@ -2148,8 +2257,9 @@ class FixkostenCard extends HTMLElement {
       if (confirm(FK_LANG === "en" ? `Start ${nm} now? ${om} will be closed and saved to the statistics.\n\nAll fixed-cost ticks, one-off prices and “skip this month” are removed. Income ticks stay.\n\nThis works only once a month – at midnight on the 1st nothing happens twice.` : `${nm} jetzt starten? ${om} wird abgeschlossen und kommt in die Statistik.\n\nAlle Fixkosten-Haken, Sonderpreise und „Diesen Monat aussetzen“ gehen weg. Die Einnahmen-Haken bleiben.\n\nDas geht nur einmal pro Monat – um Mitternacht am 1. passiert dann nichts doppelt.`)) this._send({ type: "reset_checks", scope: "paid", new_month: true });
     }
     else if (a === "resetpart") { const paid = el.dataset.v === "paid"; if (fkConfirm(paid ? "Alle Fixkosten-Haken dieses Monats entfernen?\n\nAuch alle Sonderpreise („nur diesen Monat“) und „Diesen Monat aussetzen“ gehen weg – danach gilt wieder der gespeicherte Preis.\n\nBis Monatsende kommt für Posten bis heute kein „Abbuchung fehlt?“ mehr." : "Alle Einnahmen-Haken dieses Monats entfernen?")) this._send({ type: "reset_checks", scope: paid ? "paid" : "received" }); } // ↩️ nur dieser Abschnitt
-    else if (a === "lateopen") { if (el.dataset.v) this._openSec.add("g:" + el.dataset.v); else this._openSec.delete("ausgaben_zu"); redraw(); setTimeout(() => this.shadowRoot.querySelector(".item.late")?.scrollIntoView({ block: "center", behavior: "smooth" }), 40); } // ⚠️ Gruppe aufklappen
+    else if (a === "lateopen") { if (el.dataset.v) this._openSec.add("g:" + el.dataset.v); else this._openSec.delete("ausgaben_zu"); redraw(); setTimeout(() => this.shadowRoot.querySelector(el.dataset.c ? ".item.cancel" : ".item.late")?.scrollIntoView({ block: "center", behavior: "smooth" }), 40); } // ⚠️ Gruppe aufklappen
     else if (a === "setlate") this._send({ type: "settings", settings: { late_on: el.checked } });
+    else if (a === "setflag") this._send({ type: "settings", settings: { [el.dataset.v]: el.checked } }); // ⏰ 📅 einfache Schalter
     else if (a === "sec") { const k = el.dataset.v; this._openSec.has(k) ? this._openSec.delete(k) : this._openSec.add(k); redraw(); }
     else if (a === "sheet") { this._sheet = el.dataset.v; this._qSel = null; redraw(); if (["errors", "stats"].includes(this._sheet)) this._loadHealth(); }
     else if (a === "errclear") { this._hass.callWS({ type: "fixkosten/errors_clear", ...this._bk() }).then(() => this._loadHealth(), () => this._toast("📴 Geht nur mit Netz")); }
@@ -2360,6 +2470,14 @@ class FixkostenCard extends HTMLElement {
         const until = data.until_m ? `${data.until_y}-${data.until_m}` : String(data.until || "").trim(); // 💳 Ratenzahlung bis (JJJJ-MM)
         if (until && !/^\d{4}-(0[1-9]|1[0-2])$/.test(until)) { this._toast("Raten bis: Monat wählen oder leer lassen"); return; }
         item.until = until || null;
+        const end = String(data.contract_end || "").trim(), num = (k, top) => { const v = String(data[k] ?? "").trim(); return v === "" ? null : Number(v) >= 0 && Number(v) <= top && Number.isInteger(Number(v)) ? Number(v) : NaN; };
+        item.notice = num("notice", 24); item.renew = num("renew", 36);
+        if (end && !/^\d{4}-\d{2}-\d{2}$/.test(end)) { this._toast("Läuft bis: Datum wählen oder leer lassen"); return; }
+        if (Number.isNaN(item.notice)) { this._toast("Kündigungsfrist: 0 bis 24 Monate"); return; }
+        if (Number.isNaN(item.renew)) { this._toast("Verlängerung: 0 bis 36 Monate"); return; }
+        if (end && item.notice == null) { this._toast("Bitte auch die Kündigungsfrist eintragen (z. B. 3)"); return; }
+        item.contract_end = end || null;
+        item.cancelled = !!f.querySelector('input[name="cancelled"]')?.checked;
       }
       if (kind === "einnahme") item.date = data.date || "";
       if (kind === "stand") { item.note = data.note || ""; item.dir = data.dir === "get" ? "get" : "pay"; if (/^\d{4}-\d{2}-\d{2}$/.test(data.date || "")) item.date = data.date; }
@@ -2440,6 +2558,7 @@ class FixkostenCard extends HTMLElement {
 
 if (!customElements.get("fixkosten-card")) customElements.define("fixkosten-card", FixkostenCard);
 FixkostenCard.mascotDeco = fkMascotDeco; // 🧪 für Tests: welches Kostüm an welchem Tag
+FixkostenCard.plan = fkPlan; // 🧪 für Tests: Nächste 30 Tage
 FixkostenCard.verCmp = (a, b) => fkVerCmp(b, a); // 🧪 für Tests: so sortiert „Was ist neu“ (absteigend)
 FixkostenCard.i18n = { fkBlockKey, fkNorm, fkT, skip: FK_SKIP, attrs: FK_ATTRS }; // 🧪 für Tests: Übersetzung
 

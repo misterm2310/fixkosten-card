@@ -65,6 +65,10 @@ SENSORS = [
     _money("total", "Gesamtvermögen", "mdi:piggy-bank-outline", _pots_attrs),
     FkSensorDescription(key="next", name="Nächste Abbuchung", icon="mdi:bell-ring-outline",
                         value=lambda s: (s.get("next") or {}).get("name") or "nichts offen", attrs=_next_attrs),
+    # ⏰ Kündigungs-Wecker: wie viele Verträge bald gekündigt werden müssen (für eigene Handy-Meldungen)
+    FkSensorDescription(key="cancel", name="Bald kündigen", icon="mdi:alarm", state_class=SensorStateClass.MEASUREMENT,
+                        value=lambda s: len(s.get("cancel") or []),
+                        attrs=lambda s, d: {"vertraege": [{"name": x["name"], "kuendigen_bis": x["deadline"], "laeuft_bis": x["end"], "tage": x["days"]} for x in s.get("cancel") or []]}),
 ]
 
 

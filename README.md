@@ -48,10 +48,12 @@ Ein Klick öffnet es direkt in deinem Home Assistant: [![In HACS öffnen](https:
 | 🔒 **PIN-Sperre** | ⚙️ und „Bearbeiten“ nur mit PIN. Abhaken und Zahlungen gehen ohne. Auf Wunsch die **ganze Karte** sperren (⚙️ → Schutz): dann sieht man ohne PIN gar nichts |
 | 📊 **Rückblick** | Jeder Monat wird am Monatsende automatisch gemerkt (⚙️ → Daten → Rückblick) |
 | 📈 **Konto im Monat** | Ganz oben im Reiter 📊 Statistik: der Kontostand Tag für Tag – durchgezogen = so war's (die Karte merkt sich jeden Tag den Kontostand), gestrichelt = was noch kommt (offene Ausgaben heute, offene Fixkosten an ihrem Tag), Punkt = engster Tag. Endet bei „Verfügbar“ |
+| 📅 **Nächste 30 Tage** | Im Reiter 📊 Statistik unter der Kurve: Liste, was in den nächsten 30 Tagen abgeht (Datum · Posten · Betrag), auch schon aus dem nächsten Monat (gespeicherter Preis, „Nur in diesen Monaten“ und „Raten bis“ zählen). Unten die Summe und ungefähr der Kontostand danach. Einnahmen stehen grün dazwischen, wenn ihr Datum einen Tag hat (z. B. „am 1.“). Letzte Kündigungstage stehen mit ⏰ drin |
+| ⏰ **Kündigungs-Wecker** | Beim Posten „Vertrag läuft bis“, „Kündigungsfrist“ (Monate) und „Verlängert sich um“ (Standard 12 Monate) eintragen. Am Posten steht „📄 kündbar bis …“, 30 Tage vor dem letzten Kündigungstag oben und am Posten **„⏰ kündigen bis …“**. Verpasst = der Vertrag verlängert sich, der Wecker fängt von vorne an. **„schon gekündigt“** anhaken = kein Wecker, nach dem Laufzeit-Ende zählt der Posten nicht mehr. Sensor `sensor.fixkosten_bald_kuendigen` für eigene Meldungen |
 | 🩺 **Gesundheit** | „Alles ok?“ findet Posten ohne Gruppe, alten Kontostand, vergessene Ausgaben …, dazu Fehler-Protokoll und Ressourcen |
 | 📱 **Offline-App** | Eigene Handy-App mit Anmeldung, Fingerabdruck/Face-ID-Sperre und Postausgang |
 | 📜 **Verlauf** | Wer hat wann was geändert: abgehakt, Kontostand, Ausgaben, Töpfe, Bearbeiten … Die letzten 300 Einträge, ausschaltbar, Admins können ihn leeren (⚙️ → Daten → Verlauf) |
-| 👁️ **Ansicht** | Abschnitte für alle ausblenden (Nächste Abbuchung, Ausgaben, Fixkosten, Einnahmen, Offene Stände, Töpfe, Meine Konten), **Beschriftungen** unter den Symbol-Knöpfen, **Ruhiger Modus** (nur dieses Gerät) und in der Offline-App **Hell / Dunkel** |
+| 👁️ **Ansicht** | Abschnitte für alle ausblenden (Nächste Abbuchung, Ausgaben, Fixkosten, Einnahmen, Offene Stände, Töpfe, Meine Konten, 📅 Nächste 30 Tage), **Beschriftungen** unter den Symbol-Knöpfen, **Ruhiger Modus** (nur dieses Gerät) und in der Offline-App **Hell / Dunkel** |
 | 🐷 **Maskottchen** | Ein Sparschwein oben links (Standard aus): freut sich im Plus, guckt skeptisch knapp über der Warngrenze, erschrickt im Minus und hüpft, wenn alle Fixkosten abgehakt sind. Morgens gähnt es, ab 21 Uhr schläft es. Kostüme je nach Datum: Blume (Frühling), Sonnenbrille (Sommer), Blatt (Herbst), Schal (Winter), Hasenohren (Ostern), Kürbis (Halloween), Mütze (Advent), Partyhut (Silvester) |
 | 💱 **Währung** | ⚙️ → Rechnen & Warnung: Euro, Schweizer Franken, US-Dollar, Pfund, Złoty, Kronen, Forint. Ändert nur Zeichen und Schreibweise (CHF 1’234.50), es wird nichts umgerechnet. Die Sensoren nehmen die Währung mit |
 | 🌍 **Sprache** | Deutsch oder Englisch – automatisch wie Home Assistant, oder fest mit `language:` in der Karte. Deine eigenen Namen werden nie übersetzt |
@@ -127,7 +129,7 @@ Hinter einem Reverse Proxy werden nur `/fixkosten/*`, `/auth/*` und `/api/*` geb
 <details><summary>Zahnrad in der Karte, Seitenleiste, PIN-Sperre und PIN zurücksetzen – <i>aufklappen</i></summary>
 
 **In der Karte (⚙️)** – wie bei der Einkaufsliste: Kästen nach Zweck zum Aufklappen, jede Zeile öffnet eine eigene Seite in der Karte (← zurück). Die PIN tippst du auf einem Zahlenfeld wie am Handy:
-- 🧮 **Rechnen & Warnung:** Haken am Monatsanfang automatisch zurücksetzen (Standard an; von Hand zurücksetzen unter „Bearbeiten“ bei Fixkosten bzw. Einnahmen), offene Stände von „Verfügbar“ abziehen (Standard aus), Warnung an/aus und Warngrenze, 💱 Währung
+- 🧮 **Rechnen & Warnung:** Haken am Monatsanfang automatisch zurücksetzen (Standard an; von Hand zurücksetzen unter „Bearbeiten“ bei Fixkosten bzw. Einnahmen), offene Stände von „Verfügbar“ abziehen (Standard aus), ⏰ Kündigungs-Wecker an/aus, Einnahmen in „Nächste 30 Tage“ an/aus, Warnung an/aus und Warngrenze, 💱 Währung
 - ⚡ **Schnellknöpfe** für Ausgaben – wie die Kategorien der Einkaufsliste: Liste mit Farbe und Symbol, ⠿ ziehen = Reihenfolge, ＋ Neu, antippen = Name, Farbe und Symbol ändern, 🗑️ löschen mit Rückgängig
 - 💾 **Daten:** Import & Sicherung (CSV einlesen und sichern, nur Admins), 📜 Verlauf (an/aus, leeren), 📊 Rückblick, 💣 Werkseinstellungen (nur Admins, zwei Sicherheitsfragen, nur die PIN bleibt)
 - 🩺 **Gesundheit:** Alles ok?, Fehler-Protokoll, Ressourcen
@@ -210,6 +212,7 @@ language: en       # optional: de oder en (ohne = wie Home Assistant), auch im K
 | `sensor.fixkosten_offene_staende_ich_bekomme` | Summe der offenen Stände, die du noch bekommst („Ich bekomme“) |
 | `sensor.fixkosten_gesamtvermoegen` | Verfügbar + alle Töpfe |
 | `sensor.fixkosten_naechste_abbuchung` | Name des nächsten offenen Postens (Attribute: Betrag, Gruppe, ab Tag, fällig) |
+| `sensor.fixkosten_bald_kuendigen` | ⏰ Wie viele Verträge du bald kündigen musst, sonst verlängern sie sich (Attribut `vertraege`: Name, kündigen bis, läuft bis, Tage) |
 | `binary_sensor.fixkosten_warnung` | An, wenn „Verfügbar“ unter der Grenze aus ⚙️ liegt |
 
 IBANs tauchen bewusst in keinem Sensor auf. Weitere Bücher bekommen den Namen dazwischen, z. B. sensor.fixkosten_partnerin_verfuegbar.

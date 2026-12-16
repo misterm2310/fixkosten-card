@@ -719,3 +719,52 @@ async def test_nach_zuruecksetzen_keine_warnung(hass, setup, freezer):
     freezer.move_to(datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_time_zone(TZ)))
     m._check_month()
     assert m.data["reset_day"] == 0 and [x["name"] for x in m.summary()["late"]] == ["Strom"]  # 📅 neuer Monat = wieder alle Warnungen
+
+
+async def test_kuendigungs_wecker(hass, setup, freezer):
+    """⏰ 1.0.7-beta.1: „Läuft bis“ − Kündigungsfrist = letzter Kündigungstag; 30 Tage vorher meldet die Karte, verpasst = verlängert."""
+    from datetime import date
+
+    from custom_components.fixkosten.manager import add_months, cancel_info
+
+    assert add_months(date(2027, 3, 31), -1) == date(2027, 2, 28)
+    assert add_months(date(2026, 12, 15), 2) == date(2027, 2, 15)
+    m = mgr(hass)
+    m.import_csv(CSV)
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", "Handyvertrag")["id"], "contract_end": "2027-03-31", "notice": 3}}])
+    p = m.find("posten", "Handyvertrag")
+    assert p["contract_end"] == "2027-03-31" and p["notice"] == 3
+    # 10.11.: letzter Kündigungstag 31.12. ist noch 51 Tage weg → noch still
+    assert cancel_info(p, date(2026, 11, 10)) == {"end": "2027-03-31", "deadline": "2026-12-31", "days": 51}
+    assert m.summary()["cancel"] == []
+    freezer.move_to(datetime(2026, 12, 5, 12, 0, tzinfo=dt_util.get_time_zone(TZ)))
+    s = m.summary()
+    assert [x["name"] for x in s["cancel"]] == ["Handyvertrag"] and s["cancel"][0]["days"] == 26
+    m._changed()
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.fixkosten_bald_kuendigen")
+    assert st.state == "1" and st.attributes["vertraege"][0]["kuendigen_bis"] == "2026-12-31"
+    # verpasst → verlängert sich um 12 Monate, nächster Kündigungstag 31.12.2027
+    assert cancel_info(p, date(2027, 1, 2))["deadline"] == "2027-12-31"
+    # Schalter aus = still
+    m.apply([{"type": "settings", "settings": {"cancel_on": False}}])
+    assert m.summary()["cancel"] == []
+    m.apply([{"type": "settings", "settings": {"cancel_on": True}}])
+    # schon gekündigt: kein Wecker, nach März 2027 zählt er nicht mehr
+    m.apply([{"type": "posten_save", "item": {"id": p["id"], "cancelled": True}}])
+    assert m.summary()["cancel"] == []
+    m.data["month"] = "2027-03"
+    assert m._counts_this_month(p)
+    m.data["month"] = "2027-04"
+    assert not m._counts_this_month(p)
+    # Unsinn wird abgelehnt
+    assert not m.apply([{"type": "posten_save", "item": {"id": p["id"], "contract_end": "31.03.2027"}}])[0]["ok"]
+    assert not m.apply([{"type": "posten_save", "item": {"id": p["id"], "notice": 99}}])[0]["ok"]
+    assert m.find("posten", "Handyvertrag")["contract_end"] == "2027-03-31"
+
+
+async def test_plan_ansicht_und_schalter(hass, setup):
+    """📅 1.0.7-beta.1: „Nächste 30 Tage“ lässt sich ausblenden, Einnahmen darin abschalten."""
+    m = mgr(hass)
+    m.apply([{"type": "settings", "settings": {"view": {"plan": False}, "plan_income": False}}])
+    assert m.data["settings"]["view"]["plan"] is False and m.data["settings"]["plan_income"] is False

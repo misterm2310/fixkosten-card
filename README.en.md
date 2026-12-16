@@ -48,10 +48,12 @@ One click opens it right in your Home Assistant: [![Open in HACS](https://my.hom
 | 🔒 **PIN lock** | ⚙️ and "Edit" only with the PIN. Ticking and payments work without it. Optionally lock the **whole card** (⚙️ → Protection): then nothing is visible without the PIN |
 | 📊 **Review** | Every month is saved automatically at the end of the month (⚙️ → Data → Review) |
 | 📈 **Account this month** | At the very top of the 📊 Statistics tab: the balance day by day – solid = how it was (the card saves the balance every day), dashed = what is still coming (open payments today, open fixed costs on their day), dot = tightest day. Ends at "Available" |
+| 📅 **Next 30 days** | In the 📊 Statistics tab below the curve: a list of what goes out in the next 30 days (date · item · amount), including next month (saved price, "Only in these months" and "Instalments until" count). At the bottom the total and roughly the balance afterwards. Income is shown in green in between if its date has a day (e.g. "on the 1."). Last cancellation days are listed with ⏰ |
+| ⏰ **Cancellation alarm** | On an item enter "Contract runs until", "Notice period" (months) and "Renews by" (default 12 months). The item shows "📄 cancellable until …", and 30 days before the last cancellation day the card shows **"⏰ cancel by …"** at the top and on the item. Missed = the contract renews and the alarm starts over. Tick **"already cancelled"** = no alarm, and after the end of the term the item stops counting. Sensor `sensor.fixkosten_bald_kuendigen` for your own notifications |
 | 🩺 **Health** | "All ok?" finds items without a group, an old balance, forgotten payments …, plus error log and resources |
 | 📱 **Offline app** | A phone app of its own with login, fingerprint/Face ID lock and outbox |
 | 📜 **History** | Who changed what and when: ticked, balance, payments, pots, edits … The last 300 entries, can be switched off, admins can clear it (⚙️ → Data → History) |
-| 👁️ **View** | Hide sections for everyone (next debit, payments, fixed costs, income, open balances, pots, my accounts), **labels** under the icon buttons, **calm mode** (this device only) and in the offline app **light / dark** |
+| 👁️ **View** | Hide sections for everyone (next debit, payments, fixed costs, income, open balances, pots, my accounts, 📅 next 30 days), **labels** under the icon buttons, **calm mode** (this device only) and in the offline app **light / dark** |
 | 🐷 **Mascot** | A piggy bank at the top left (default off): happy when positive, sceptical just above the warning limit, shocked when negative and jumps when all fixed costs are ticked. Yawns in the morning, sleeps from 9 pm. Costumes by date: flower (spring), sunglasses (summer), leaf (autumn), scarf (winter), bunny ears (Easter), pumpkin (Halloween), Santa hat (Advent), party hat (New Year's Eve) |
 | 💱 **Currency** | ⚙️ → Calculation & warning: euro, Swiss franc, US dollar, pound, złoty, kroner, forint. Only changes the symbol and number format (CHF 1’234.50), nothing is converted. The sensors use the currency too |
 | 🌍 **Language** | German or English – automatic like Home Assistant, or fixed with `language:` in the card. Your own names are never translated |
@@ -127,7 +129,7 @@ Behind a reverse proxy only `/fixkosten/*`, `/auth/*` and `/api/*` are needed. F
 <details><summary>Gear in the card, sidebar, PIN lock and PIN reset – <i>expand</i></summary>
 
 **In the card (⚙️)** – like the shopping list: collapsible boxes by purpose, every row opens its own page inside the card (← back). You type the PIN on a number pad like on your phone:
-- 🧮 **Calculation & warning:** reset ticks automatically at the start of a month (default on; reset by hand under "Edit" for fixed costs or income), subtract open balances from "Available" (default off), warning on/off and warning limit, 💱 currency
+- 🧮 **Calculation & warning:** reset ticks automatically at the start of a month (default on; reset by hand under "Edit" for fixed costs or income), subtract open balances from "Available" (default off), ⏰ cancellation alarm on/off, income in "Next 30 days" on/off, warning on/off and warning limit, 💱 currency
 - ⚡ **Quick buttons** for payments – like the categories of the shopping list: list with colour and icon, drag ⠿ = order, ＋ New, tap = change name, colour and icon, 🗑️ delete with undo
 - 💾 **Data:** import & backup (CSV import and export, admins only), 📜 history (on/off, clear), 📊 review, 💣 factory reset (admins only, two safety questions, only the PIN stays)
 - 🩺 **Health:** All ok?, error log, resources
@@ -210,6 +212,7 @@ language: en       # optional: de or en (without = like Home Assistant), also se
 | `sensor.fixkosten_offene_staende_ich_bekomme` | Total of the open balances you will still get ("I get") |
 | `sensor.fixkosten_gesamtvermoegen` | Available + all pots |
 | `sensor.fixkosten_naechste_abbuchung` | Name of the next open item (attributes: amount, group, from day, due) |
+| `sensor.fixkosten_bald_kuendigen` | ⏰ How many contracts you need to cancel soon before they renew (attribute `vertraege`: name, cancel by, runs until, days) |
 | `binary_sensor.fixkosten_warnung` | On when "Available" is below the limit set in ⚙️ |
 
 IBANs never appear in any sensor, on purpose. Further books get their name in between, e.g. sensor.fixkosten_partner_verfuegbar.

@@ -21,7 +21,7 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -109,7 +109,34 @@ MONTH_NAMES_DE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", 
 NEW_MONTH_FROM_DAY = 20  # 🗓️ ab diesem Tag startet „Neuen Monat starten“ schon den nächsten Monat (Gehaltstag, Marco)
 
 
-VIEW_KEYS = ("next", "ausgaben", "fixkosten", "einnahmen", "staende", "toepfe", "konten")  # 👁️ was man ausblenden kann
+VIEW_KEYS = ("next", "ausgaben", "fixkosten", "einnahmen", "staende", "toepfe", "konten", "plan")  # plan = 📅 Nächste 30 Tage (Statistik)
+CANCEL_WARN_DAYS = 30  # ⏰ Kündigungs-Wecker: so viele Tage vor dem letzten Kündigungstag geht er los
+
+
+def add_months(day: date, n: int) -> date:
+    """📅 n Monate weiter (oder zurück); am 31. im kürzeren Monat zählt der letzte Tag."""
+    y, m = divmod(day.year * 12 + day.month - 1 + n, 12)
+    last = (date(y + (m + 1) // 12, (m + 1) % 12 + 1, 1) - timedelta(days=1)).day
+    return date(y, m + 1, min(day.day, last))
+
+
+def cancel_info(item: dict[str, Any], today: date) -> dict[str, Any] | None:
+    """⏰ Kündigungs-Wecker: Laufzeit-Ende und letzter Kündigungstag (verpasst = Vertrag verlängert sich von selbst)."""
+    end_s, notice = item.get("contract_end"), item.get("notice")
+    if not end_s or notice is None:
+        return None
+    try:
+        end = date.fromisoformat(str(end_s))
+    except ValueError:
+        return None
+    renew = int(item.get("renew", 12) or 0)
+    deadline = add_months(end, -int(notice))
+    for _ in range(600):  # verpasst? Dann läuft er um „renew“ Monate weiter
+        if deadline >= today or renew <= 0 or item.get("cancelled"):
+            break
+        end = add_months(end, renew)
+        deadline = add_months(end, -int(notice))
+    return {"end": end.isoformat(), "deadline": deadline.isoformat(), "days": (deadline - today).days}  # 👁️ was man ausblenden kann
 
 
 def _empty() -> dict[str, Any]:
@@ -265,8 +292,24 @@ class FixkostenManager:
         until = item.get("until")  # 💳 Ratenzahlung: nach dem letzten Monat zählt der Posten nicht mehr
         if until and str(self.data["month"]) > str(until):
             return False
+        if item.get("cancelled") and item.get("contract_end") and str(self.data["month"]) > str(item["contract_end"])[:7]:
+            return False  # ✂️ gekündigt: nach dem letzten Laufzeit-Monat ist Schluss
         months = item.get("months") or []
         return not months or int(self.data["month"][5:7] or 0) in months
+
+    def cancel_soon(self) -> list[dict[str, Any]]:
+        """⏰ Verträge, deren letzter Kündigungstag in den nächsten CANCEL_WARN_DAYS Tagen liegt (gekündigte und pausierte nicht)."""
+        if self.data["settings"].get("cancel_on", True) is False:
+            return []
+        today = dt_util.now().date()
+        out = []
+        for p in self.data["posten"]:
+            if p.get("cancelled") or p.get("active", True) is False:
+                continue
+            info = cancel_info(p, today)
+            if info and 0 <= info["days"] <= CANCEL_WARN_DAYS:
+                out.append({"id": p["id"], "name": p.get("name", ""), "amount": round(float(p.get("amount", 0)), 2), **info})
+        return sorted(out, key=lambda x: x["deadline"])
 
     def amount_of(self, item: dict[str, Any]) -> float:
         """💶 Betrag eines Postens in diesem Monat: Sonderpreis (nur dieser Monat) oder der gespeicherte."""
@@ -346,7 +389,8 @@ class FixkostenManager:
             "next": next_item,
             "groups": group_info,
             "late": late,  # ⚠️ „Abbuchung fehlt?“: fester Tag + LATE_DAYS vorbei, aber noch nicht abgehakt
-            "late_bookings": self.late_bookings(),  # ⚠️ Ausgaben, die seit LATE_DAYS Tagen „noch nicht abgebucht“ sind
+            "late_bookings": self.late_bookings(),
+            "cancel": self.cancel_soon(),  # ⏰ Kündigungs-Wecker: bald kündigen, sonst verlängert sich der Vertrag  # ⚠️ Ausgaben, die seit LATE_DAYS Tagen „noch nicht abgebucht“ sind
         }
 
     def late_bookings(self) -> list[dict[str, Any]]:
@@ -791,7 +835,7 @@ class FixkostenManager:
                 if code not in CURRENCIES:
                     raise HomeAssistantError(f"Währung „{s['currency']}“ kenne ich nicht")
                 d["settings"]["currency"] = code
-            for flag in ("log_on", "labels", "mascot", "veil", "lock_all", "show_by", "late_on"):  # 📜 🔤 🐷 einfache Schalter
+            for flag in ("log_on", "labels", "mascot", "veil", "lock_all", "show_by", "late_on", "cancel_on", "plan_income"):  # 📜 🔤 🐷 einfache Schalter
                 if flag in s:
                     d["settings"][flag] = bool(s[flag])
             if isinstance(s.get("view"), dict):  # 👁️ Abschnitte ein-/ausblenden (für alle)
@@ -875,6 +919,23 @@ class FixkostenManager:
                     if until and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", until):
                         raise HomeAssistantError("Raten bis: Monat als JJJJ-MM")
                     target["until"] = until or None
+                if kind == "posten" and "contract_end" in item:  # ⏰ Vertrag läuft bis (JJJJ-MM-TT, leer = kein Wecker)
+                    end = str(item["contract_end"] or "").strip()
+                    if end:
+                        try:
+                            date.fromisoformat(end)
+                        except ValueError as err:
+                            raise HomeAssistantError("Läuft bis: Datum als JJJJ-MM-TT") from err
+                    target["contract_end"] = end or None
+                for fld, top in (("notice", 24), ("renew", 36)):  # ⏰ Kündigungsfrist / Verlängerung in Monaten
+                    if kind == "posten" and fld in item:
+                        raw = str(item[fld] if item[fld] is not None else "").strip()
+                        val = int(raw) if raw else None
+                        if val is not None and not 0 <= val <= top:
+                            raise HomeAssistantError(f"{'Kündigungsfrist' if fld == 'notice' else 'Verlängerung'}: 0 bis {top} Monate")
+                        target[fld] = val
+                if kind == "posten" and "cancelled" in item:  # ✂️ schon gekündigt = kein Wecker, nach Laufzeit-Ende zählt er nicht mehr
+                    target["cancelled"] = bool(item["cancelled"])
                 if kind == "einnahme" and "date" in item:  # 📅 nur Info, z. B. „30.01.2026“ oder „monatlich am 1.“
                     target["date"] = str(item["date"] or "")[:30]
         if existing is None:

@@ -464,7 +464,7 @@ await sr(`const x = h.querySelector('[data-a="setcalm"]'); x.checked = true; x.d
 check("Ruhiger Modus: nur auf diesem Gerät (localStorage)", await p.evaluate(() => document.querySelector('#c1').classList.contains('calm') && localStorage.getItem('fixkosten_calm') === 'true'));
 await sr(`const x = h.querySelector('[data-a="setcalm"]'); x.checked = false; x.dispatchEvent(new Event('change'));`);
 await sr(`h.querySelector('.head [data-a="back"]').click(); h.querySelector('[data-a="sheet"][data-v="view"]').click();`);
-check("Ansicht: 6 Schalter, alle an (ohne „Nächste Abbuchung“)", await sr(`const x = [...h.querySelectorAll('[data-a="setview"]')]; return x.length === 6 && x.every((i) => i.checked);`));
+check("Ansicht: 7 Schalter, alle an (ohne „Nächste Abbuchung“, mit „Nächste 30 Tage“)", await sr(`const x = [...h.querySelectorAll('[data-a="setview"]')]; return x.length === 7 && x.every((i) => i.checked);`));
 await shot("9b-ansicht.png");
 await sr(`const x = h.querySelector('[data-a="setview"][data-v="toepfe"]'); x.checked = false; x.dispatchEvent(new Event('change'));`);
 await new Promise((r) => setTimeout(r, 80));
@@ -850,6 +850,46 @@ check("Kurve: Monatsende = „Verfügbar“", await p.evaluate(() => { const c =
 check("Kurve: Vergangenheit aus den gemerkten Tagen", await p.evaluate(() => { const c = document.querySelector('#c1'); const k = c._curve(c._data); return new Date().getDate() < 2 || k.past.length === new Date().getDate(); }));
 await shot("25-kontostand-kurve.png");
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._force = true; c._render(); });
+
+// 📅 1.0.7-beta.1: Nächste 30 Tage – Rechnung mit festem Datum (15.12.2026, Monat läuft, über den Jahreswechsel)
+const plan = await p.evaluate(() => {
+  const C = customElements.get("fixkosten-card");
+  const d = { month: "2026-12", groups: [{ id: "g01", start_day: 1 }, { id: "g15", start_day: 15 }], paid: { a: { paid: true } }, received: {}, skip: {}, month_price: { b: 70 }, settings: {}, konto: { balance: 1000 },
+    posten: [{ id: "a", name: "Miete", amount: 800, group: "g01" }, { id: "b", name: "Strom", amount: 65, group: "g01", day: 20 }, { id: "c", name: "Kfz", amount: 120, group: "g15", months: [3] },
+      { id: "e", name: "Rate", amount: 50, group: "g01", day: 3, until: "2026-12" }, { id: "f", name: "Handy", amount: 30, group: "g15", day: 10 }, { id: "g", name: "Pause", amount: 9, group: "g01", active: false },
+      { id: "h", name: "Fitness", amount: 25, group: "g01", day: 1, contract_end: "2027-01-31", notice: 1 }],
+    einnahmen: [{ id: "i", name: "Lohn", amount: 2000, date: "monatlich am 1." }, { id: "j", name: "Bonus", amount: 99, date: "irgendwann" }], bookings: [{ id: "k", name: "Bäcker", amount: 5, cleared: false }] };
+  const r = C.plan(d, new Date(2026, 11, 15, 9));
+  const off = C.plan({ ...d, settings: { plan_income: false } }, new Date(2026, 11, 15, 9));
+  return { rows: r.rows.map((x) => `${x.date.getDate()}.${x.date.getMonth() + 1}:${x.name}:${x.amount}${x.late ? "!" : ""}`), out: r.out, inc: r.inc, after: r.after, noDay: r.noDay, offInc: off.inc };
+});
+check("30 Tage: richtige Zeilen (Sonderpreis, Monate, Raten-Ende, pausiert, überfällig = heute, Kündigungstag, Einnahme schon vorbei = nicht drin)", JSON.stringify(plan.rows) === JSON.stringify(["15.12:1:-5", "15.12:Fitness:-25!", "15.12:Handy:-30!", "15.12:Rate:-50!", "20.12:Strom:-70", "31.12:Fitness:0", "1.1:Fitness:-25", "1.1:Miete:-800", "1.1:Lohn:2000", "10.1:Handy:-30"]), JSON.stringify(plan.rows));
+check("30 Tage: Summe, Einnahmen, Konto danach, Einnahme ohne Tag gezählt", plan.out === 1035 && plan.inc === 2000 && plan.after === 1965 && plan.noDay === 1 && plan.offInc === 0, JSON.stringify(plan));
+await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
+await p.waitForTimeout(60);
+check("30 Tage: Kasten unter der Kurve, mit Liste und Summe", await sr(`const s = [...h.querySelectorAll('.sec')]; return /Nächste 30 Tage/.test(s[1]?.textContent || '') && s[1].querySelectorAll('.prow').length > 0 && /Konto danach/.test(s[1].textContent);`));
+await shot("30-naechste-30-tage.png");
+await p.evaluate(() => { fake.data.settings.view = { ...(fake.data.settings.view || {}), plan: false }; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
+check("30 Tage: über Ansicht ausblendbar", await sr(`return !/Nächste 30 Tage/.test(h.querySelector('ha-card').textContent);`));
+// ⏰ Kündigungs-Wecker: Handyvertrag, letzter Kündigungstag in 10 Tagen → Hinweis oben + Schild am Posten
+await p.evaluate(() => { const c = document.querySelector('#c1'), t = new Date(); t.setDate(t.getDate() + 10); const end = new Date(t.getFullYear(), t.getMonth() + 3, t.getDate());
+  const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  delete fake.data.settings.view.plan; Object.assign(fake.data.posten.find((x) => x.name === "Handyvertrag"), { contract_end: iso(end), notice: 3 }); c._view = "home"; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
+check("Wecker: Hinweis oben „Bald kündigen?“", await sr(`return /Bald kündigen\?/.test(h.querySelector('.cancelhint')?.textContent || '') && /Handyvertrag/.test(h.querySelector('.cancelhint').textContent);`));
+await sr(`h.querySelector('.cancelhint').click();`);
+await p.waitForTimeout(80);
+check("Wecker: Antippen klappt die Gruppe auf, Posten hat „⏰ kündigen bis“", await sr(`const it = h.querySelector('.item.cancel'); return !!it && /kündigen bis/.test(it.textContent);`));
+await shot("31-kuendigungs-wecker.png");
+await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
+await p.waitForTimeout(60);
+check("Wecker: Kündigungstag steht in „Nächste 30 Tage“", await sr(`return !!h.querySelector('.prow.cancel');`));
+await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.posten.find((x) => x.name === "Handyvertrag").cancelled = true; c._view = "home"; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
+check("Wecker: „schon gekündigt“ = kein Hinweis mehr", await sr(`return !h.querySelector('.cancelhint');`));
+await p.evaluate(() => { const x = fake.data.posten.find((x) => x.name === "Handyvertrag"); delete x.contract_end; delete x.notice; delete x.cancelled; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
 
 // 📚 Zweites Buch: Karte mit „buch“ fragt nach genau diesem Buch, eigener Postausgang, Editor zeigt alle Bücher
 const rb = await p.evaluate(async () => {

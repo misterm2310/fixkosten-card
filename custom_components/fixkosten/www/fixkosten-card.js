@@ -6,7 +6,7 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.7-beta.5";
+const FK_VERSION = "1.0.7-beta.6";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -44,10 +44,12 @@ const FK_GUIDE = [
   { icon: "storefront-outline", color: "#1e88e5", title: "Installieren und Updates (HACS / Marketplace)", text: `Fixkosten kommt über <b>HACS</b>. Ab <b>Home Assistant 2026.11</b> steckt HACS direkt in Home Assistant und heißt <b>Einstellungen → Marketplace</b>. Dort findest du Fixkosten, Updates und die Beta-Versionen – alles andere bleibt gleich.<br>Die kleinen <b>ⓘ</b> in ⚙️ klappen die Erklärung zu einem Schalter auf.` },
   { icon: "lock-outline", color: "#455a64", title: "Datenschutz", text: `Alles bleibt in <b>deinem</b> Home Assistant. Keine Cloud, kein Tracking, nichts geht ins Internet. IBANs stehen bewusst in keinem Sensor.` },
   { icon: "eye-outline", color: "#00897b", title: "Verlauf, Ansicht und Sparschwein", text: `<b>📜 Verlauf</b> (⚙️ → Daten): wer hat wann was geändert – abgehakt, Kontostand, Ausgaben, Töpfe … Die letzten 300 Einträge, ausschaltbar, Admins können ihn leeren.<br><b>👁️ Ansicht</b> (⚙️ → Ansicht, gilt für alle): Abschnitte wie Töpfe, Einnahmen oder Meine Konten ausblenden. <b>Beschriftungen</b> zeigen kurzen Text unter den Symbol-Knöpfen. <b>Ruhiger Modus</b> (nur dieses Gerät): gedämpfte Farben, nichts bewegt sich. In der Offline-App gibt es noch <b>Hell / Dunkel</b>.<br><b>🐷 Sparschwein</b> (⚙️ → Ansicht → Maskottchen): sitzt oben links und zeigt, wie es um dein Geld steht – fröhlich im Plus, skeptisch knapp über der Warngrenze, erschrocken im Minus. Sind alle Fixkosten abgehakt, hüpft es. Morgens gähnt es, ab 21 Uhr schläft es. Antippen = zurück zur Übersicht.` },
+  { icon: "lightbulb-outline", color: "#fbc02d", title: "Vorschläge beim Tippen, Statistik zum Einklappen", text: `<b>💡 Vorschläge:</b> Tippst du bei den Ausgaben in „Wofür?“ mindestens 2 Buchstaben, erscheinen darunter bis zu 5 runde Knöpfe mit Namen, die du schon mal benutzt hast – wie bei der Einkaufsliste. Gefunden wird auch mitten im Wort („Mc“ findet „PayPal - McDonalds“), der getippte Teil ist fett, die häufigsten stehen vorne. Gestrichelter Rand = nur ungefähr getroffen (Tippfehler). Antippen = Name steht drin und du tippst gleich den Betrag. Die Karte lernt das von selbst aus deinen Ausgaben, da musst du nichts einstellen.<br><b>📊 Statistik zum Einklappen:</b> Jeder Kasten in der Statistik ist erst mal zu. Überschrift antippen = auf, nochmal = zu.` },
   { icon: "trending-up", color: "#e53935", title: "Preis-Verlauf, Budgets und Belege", text: `<b>📈 Preis-Verlauf:</b> Änderst du unter „Bearbeiten“ den Betrag eines Postens, merkt sich die Karte den alten Preis. 12 Monate lang steht am Posten „📈 +2,00 € seit …“ (billiger: grün 📉). Alle Änderungen siehst du im Formular, die Summe in 📊 Statistik → <b>„Teurer geworden“</b>. „Nur diesen Monat“ zählt nicht.<br><b>🎯 Budget je Schnellknopf:</b> ⚙️ → Schnellknöpfe → Knopf antippen → „Budget im Monat“. Der Knopf zeigt dann „noch … €“ und einen Balken: grün, ab 80 % orange, drüber rot. Gezählt werden alle Ausgaben mit genau diesem Namen in diesem Monat. Ohne Budget steht klein, was du diesen Monat schon ausgegeben hast (z. B. „31,00 € diesen Monat“). Zu lang für den Knopf = Lauftext.<br><b>📎 Beleg (Foto oder PDF):</b> Unter „Bearbeiten“ einen Posten öffnen → „Foto oder PDF anhängen“. Fotos werden verkleinert, PDFs bleiben wie sie sind (bis 2,9 MB). Alles liegt nur in deinem Home Assistant (Ordner <code>fixkosten_belege</code>, auch in der Sicherung). „📎 Beleg“ bzw. „📄 Beleg“ am Posten antippen = ansehen (PDF am PC in der Karte, am Handy über „PDF öffnen“). Geht nur mit Netz.` },
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
+  ["1.0.7-beta.6", "💡 <b>Vorschläge beim Tippen:</b> Tippst du bei den Ausgaben in „Wofür?“ ein paar Buchstaben (z. B. „Pay“), erscheinen darunter runde Knöpfe mit Namen, die du schon mal benutzt hast – genau wie bei der Einkaufsliste. Auch mitten im Wort („Mc“ findet „PayPal - McDonalds“), der getippte Teil ist fett, höchstens 5, die häufigsten vorne. Gestrichelt = nur ungefähr getroffen (Tippfehler). Antippen = Name steht drin und der Cursor springt direkt ins Betragsfeld. Die Karte lernt das von selbst aus deinen Ausgaben. · 📊 <b>Statistik zum Einklappen:</b> Jeder Kasten in der Statistik ist jetzt erst mal zu – Überschrift antippen = auf, nochmal = zu. So siehst du auf einen Blick, was es alles gibt."],
   ["1.0.7-beta.5", "📅 <b>Nach festem Tag sortiert:</b> Speicherst du bei einem Posten (oder einer Einnahme) einen festen Tag, rutscht er unter „Bearbeiten“ in seiner Gruppe an die richtige Stelle – 01., 05., 27. … Ohne Tag kommt er hinten dran. Für die Liste, die du schon hast: Knopf <b>„Nach Tag sortieren“</b> unter Fixkosten bzw. Einnahmen. Ziehen am ⠿ geht weiterhin. · 🔢 <b>Tage zweistellig:</b> überall „am 02.“ statt „am 2.“. · 💵 <b>Einnahmen unter „Bearbeiten“ wie die Fixkosten:</b> mit „am 27.“ vorne und der Info dahinter. · 💶 <b>Umbuchen nach „Bargeld“:</b> Topf antippen → Umbuchen nach → 💶 Bargeld. Das Geld geht aus dem Topf raus, der Kontostand bleibt (du hast es ja in der Hand). · 📊 <b>Wofür ging das Geld?</b> Neuer Kasten in der Statistik: alle Ausgaben nach „Wofür?“ zusammengezählt, mit Balken und Anteil – „Im Dezember“ und „2026 bisher“, beide zum Aufklappen. Fürs Jahr zählt die Karte ab jetzt mit. · ➖ <b>Rotes Minus bei den Ausgaben:</b> Der Knopf neben „Wofür?“ ist jetzt rot mit Minus statt grün mit Plus – Geld geht ja raus."],
   ["1.0.7-beta.4", "🏃 <b>Lauftext auch in der Handy-App:</b> Die App zeichnet die Karte oft, solange sie noch unsichtbar ist – dann hielt die Karte jeden Text für „passt“ und ließ ihn nie laufen. Jetzt misst sie nach, sobald die Schnellknöpfe sichtbar werden oder ihre Größe ändern. (Hast du am Handy „Animationen entfernen“ bzw. „Bewegung reduzieren“ an, wird der Text absichtlich nur mit „…“ abgeschnitten.)"],
   ["1.0.7-beta.3", "💬 <b>Schnellknopf ohne Budget:</b> Da steht jetzt wieder „31,00 € diesen Monat“ – passt es nicht in den Knopf, läuft es als Lauftext durch. · 📅 <b>Fester Tag bei Einnahmen:</b> Unter „Bearbeiten“ → Einnahme gibt es jetzt das Feld „Fester Tag“, genau wie bei den Ausgaben. Kommt dein Lohn z. B. immer am 27., trag 27 ein – dann steht er in „Nächste 30 Tage“ am richtigen Tag und in der Übersicht als „am 27.“. Stand bisher „am 27.“ im Info-Feld, wird das schon vorgeschlagen. · ✅ <b>Alter Haken versteckt den Lohn nicht mehr:</b> Hast du den Lohn schon im Vormonat abgehakt (z. B. am 27.11. und dann „Neuen Monat starten“), fehlte die nächste Zahlung (27.12.) in „Nächste 30 Tage“ und das Konto rutschte dort scheinbar ins Minus. Jetzt zählt ein Haken nur, wenn er höchstens 10 Tage vor dem Tag gesetzt wurde."],
@@ -634,6 +636,32 @@ function fkSpentBy(bookings, month) {
   return m;
 }
 const fkR2 = (v) => Math.round(v * 100) / 100;
+// 💡 1.0.7-beta.6: Vorschläge beim Tippen in „Wofür?“ (wie die Einkaufsliste) – lernt aus deinen Ausgaben, nichts extra gespeichert.
+// Quellen: Ausgaben (alle, die die Karte noch hat), Jahres-Zählung je Monat (history[].spent) und die Schnellknöpfe.
+// Treffer: Name enthält das Getippte (Wortanfang zuerst); sonst „ungefähr“ (alle Buchstaben in der Reihenfolge, z. B. „mcdonals“). Höchstens 5, häufigste und neueste oben.
+// Ohne Betrag (Marco 18.12.: nur der Name, danach springt der Cursor ins leere Betragsfeld).
+function fkSuggest(d, text, max = 5) {
+  const q = String(text || "").trim().toLowerCase();
+  if (q.length < 2) return [];
+  const all = new Map(), add = (name, n, ts) => {
+    const nm = String(name || "").trim(); if (!nm || nm === "…" || nm === "?") return;
+    const k = nm.toLowerCase(), r = all.get(k) || { name: nm, n: 0, ts: 0 };
+    r.n += n; r.ts = Math.max(r.ts, Number(ts) || 0); all.set(k, r);
+  };
+  for (const b of d?.bookings || []) add(b.name, 1, b.ts);
+  for (const x of d?.history || []) for (const nm of Object.keys(x.spent || {})) add(nm, 1, 0);
+  for (const nm of d?.settings?.quick || []) add(nm, 0.5, 0);
+  const sub = (k) => { let i = 0; for (const ch of k) if (ch === q[i]) i++; return i >= q.length; };
+  const out = [];
+  for (const [k, r] of all) {
+    if (k === q) continue; // steht schon genau so da
+    const at = k.indexOf(q);
+    if (at >= 0) out.push({ ...r, at, len: q.length, word: at === 0 || !/[\p{L}\p{N}]/u.test(k[at - 1]), fuzzy: false });
+    else if (q.length >= 3 && sub(k)) out.push({ ...r, at: -1, len: 0, word: false, fuzzy: true });
+  }
+  out.sort((a, b) => a.fuzzy - b.fuzzy || b.word - a.word || b.n - a.n || b.ts - a.ts || a.name.localeCompare(b.name));
+  return out.slice(0, max);
+}
 // 📅 Nächste 30 Tage (1.0.7-beta.1): was wann abgeht (und reinkommt) – auch über den Monatswechsel.
 // Laufender Monat = mit Haken, Sonderpreis und „aussetzen“; die Monate danach = gespeicherter Preis, ohne Haken.
 // Offene Posten, deren Tag schon vorbei ist, stehen bei „heute“ (genau wie bei der Kurve). Einnahmen, deren Tag vorbei ist, fehlen (sind meist schon da).
@@ -944,6 +972,12 @@ input.swchk:checked::after { left:20px; }
 .tag.mp { color:#fb8c00; border-color:#fb8c00; }
 form.add { display:grid; grid-template-columns:1fr 110px 48px; gap:6px; margin:2px 2px 6px; }
 form.add.pinf { grid-template-columns:1fr 48px; }
+/* 💡 Vorschläge unter „Wofür?“ – Pillen wie bei der Einkaufsliste, in der Farbe des passenden Schnellknopfs */
+.sugg { display:flex; flex-wrap:wrap; gap:6px; margin:-2px 2px 8px; }
+.sugg[hidden] { display:none; }
+.sug { --sc:var(--primary-color,#03a9f4); border:1.5px solid color-mix(in srgb, var(--sc) 45%, transparent); background:color-mix(in srgb, var(--sc) 8%, transparent); color:var(--primary-text-color); border-radius:999px; padding:7px 12px; cursor:pointer; font:inherit; font-size:.95em; display:inline-block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sug b { color:var(--sc); }
+.sug.fuzzy { border-style:dashed; }
 .potbox { padding:8px 10px; }
 .pothead { cursor:pointer; margin:0 0 6px; }
 .potrow { display:grid; grid-template-columns:1fr auto auto; gap:6px; align-items:center; margin:0 0 6px; }
@@ -1100,6 +1134,13 @@ form.item.potinline { gap:6px; } form.item.potinline input { width:120px; text-a
 .sec { margin:4px 2px 16px; }
 .sechead { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
 .sechead h3 { min-width:0; margin:0; font-size:1em; }
+/* 📊 1.0.7-beta.6: jeder Statistik-Kasten zum Einklappen (Überschrift antippen), Standard zu */
+.sechead.click { cursor:pointer; border-radius:10px; margin-left:-4px; margin-right:-4px; padding:2px 4px; }
+.sechead.click:hover { background:var(--secondary-background-color, rgba(127,127,127,.08)); }
+.sechead .chev { margin-left:auto; flex:none; color:var(--secondary-text-color); }
+.sec.zu { margin-bottom:6px; }
+.sec.zu .sechead { margin-bottom:0; }
+.sec.zu > :not(.sechead), .sec.zu .finfo { display:none !important; }
 .finfo { flex:none; width:20px; height:20px; padding:0; border-radius:50%; border:1.5px solid var(--primary-color, #03a9f4); background:none; color:var(--primary-color, #03a9f4); font:700 11px/1 serif; font-style:italic; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
 .finfo[aria-expanded="true"] { background:var(--primary-color, #03a9f4); color:#fff; }
 .fhint { margin:4px 2px 8px; padding:8px 10px; border-radius:10px; background:color-mix(in srgb, var(--primary-color, #03a9f4) 10%, transparent); }
@@ -1552,7 +1593,7 @@ class FixkostenCard extends HTMLElement {
     };
     h += `<div class="quick">${quick.map(qchip).join("")}</div>
       <form class="add" data-a="booking"><input name="name" placeholder="Wofür? z. B. Bäckerei" value="${esc(this._quickName || "")}" autocomplete="off">
-      <input name="amount" class="amount" placeholder="${money(0)}" inputmode="decimal" autocomplete="off" value="${esc(this._prefAmount || "")}"><button class="addbtn out" type="submit" title="Eintragen">${ic("minus")}</button></form>`; // ➖ rot: Geld geht raus (Marco, 1.0.7-beta.5)
+      <input name="amount" class="amount" placeholder="${money(0)}" inputmode="decimal" autocomplete="off" value="${esc(this._prefAmount || "")}"><button class="addbtn out" type="submit" title="Eintragen">${ic("minus")}</button></form><div class="sugg" hidden></div>`; // 💡 Vorschläge beim Tippen (1.0.7-beta.6) · ➖ rot: Geld geht raus (Marco, 1.0.7-beta.5)
     if (bOpen) h += openBookings.length ? openBookings.map((b) => { const lb = lateB.find((x) => x.id === b.id); return (`<div class="item click ${lb ? "late" : ""}" style="--cc:${qcol(d, b.name) || "#ff9800"}" data-a="open" data-k="booking" data-id="${esc(b.id)}" title="Antippen = ändern"><button class="chk" data-a="clear" data-id="${esc(b.id)}" title="Antippen, wenn es auf dem Konto abgebucht ist" aria-label="abgebucht"></button><div class="n"><b>${esc(b.name)}</b><div class="meta"><span class="tag">${new Date(b.ts).toLocaleDateString(fkLoc(), { weekday: "short", day: "2-digit", month: "2-digit" })}</span>${lb ? `<span class="tag late" title="Seit ${lb.days} Tagen nicht abgebucht – vergessen zu haken oder hat die Bank nicht abgebucht?">⚠️ seit ${lb.days} Tagen offen</span>` : ""}${b.by && multiBy ? `<span class="tag">${esc(b.by)}</span>` : ""}${this._queue.some((o) => o.op_id === b.id) ? `<span class="tag wait">⏳ wartet</span>` : ""}</div></div>
       <div class="amt">${this._m(-b.amount, "neg")}</div>
       <button class="iconbtn" data-a="bdel" data-id="${esc(b.id)}" title="Löschen">${ic("close")}${this._lb("löschen")}</button></div>` + (this._open?.kind === "booking" && this._open.id === b.id ? this._bookingForm(b) : "")); }).join("") : `<div class="empty">Nichts offen 🎉</div>`;
@@ -1865,7 +1906,9 @@ class FixkostenCard extends HTMLElement {
     const cur = { month: d.month, fix_total: s.fix_total, income_total: s.income_total, bookings: s.bookings_month, available_end: s.available };
     const avg = (f) => hist.reduce((a, x) => a + f(x), 0) / hist.length;
     const mn = (x) => esc(this._monthName(x.month));
-    const head = (icon, color, title) => `<div class="sechead"><span class="ic" style="--ic:${color}">${ic(icon)}</span><h3>${title}</h3></div>`;
+    // 📊 1.0.7-beta.6 (Marco): jeder Kasten zum Einklappen – Überschrift antippen. Standard zu, wie der Rest der Karte (nichts gemerkt)
+    const head = (icon, color, title) => { const k = `stz:${icon}:${String(title).replace(/<[^>]*>/g, "")}`, on = this._openSec.has(k);
+      return `<div class="sechead click" data-a="sec" data-v="${esc(k)}" role="button" aria-expanded="${on}"><span class="ic" style="--ic:${color}">${ic(icon)}</span><h3>${title}</h3><span class="chev">${ic(on ? "chevron-up" : "chevron-down")}</span></div>`; };
     const help = (de, en) => `<p class="small help stat">${L(de, en)}</p>`;
     // 📈 Veränderung als Wort: „9 % weniger“ – grün, wenn es gut für dich ist
     const diff = (a, b, moreIsGood) => {
@@ -1938,7 +1981,7 @@ class FixkostenCard extends HTMLElement {
     }
     h += `<div class="sec">${head("chart-bar", "#e91e63", L("Monat für Monat", "Month by month"))}${this._histView(d)}
       ${help("Balken links: <b>rot</b> = Fixkosten, <b>orange</b> = Ausgaben (zusammen „Ausgegeben“). Balken rechts: <b>grün</b> = Eingenommen. <b>Übrig</b> = „Verfügbar“ am Monatsende. Der Monat mit * läuft noch.", "Left bar: <b>red</b> = fixed costs, <b>orange</b> = expenses (together “Spent”). Right bar: <b>green</b> = taken in. <b>Left</b> = “Available” at the end of the month. The month with * is still running.")}</div>`;
-    return h;
+    return h.replace(/<div class="sec([^"]*)">(\s*<div class="sechead click"[^>]*aria-expanded="false")/g, (m, c, rest) => `<div class="sec${c} zu">${rest}`); // 📊 zugeklappt = nur die Überschrift
   }
   // 📈 Kontostand-Kurve im Monat: Tag für Tag sehen, wann es eng wird.
   // Durchgezogen = so stand das Konto (die Karte merkt sich jeden Tag den Kontostand),
@@ -2331,6 +2374,14 @@ class FixkostenCard extends HTMLElement {
       setTimeout(() => { if (this._pending && !["INPUT", "TEXTAREA", "SELECT"].includes(root.activeElement?.tagName)) { this._pending = false; this._render(); } }, 150);
     }));
     root.querySelectorAll("form").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); this._submit(f, e.submitter); }));
+    // 💡 Vorschläge beim Tippen in „Wofür?“ (1.0.7-beta.6) – nur die Pillen werden neu gezeichnet, nicht die ganze Karte (schont den Fire TV)
+    const bn = root.querySelector('form[data-a="booking"] input[name="name"]');
+    if (bn) {
+      bn.addEventListener("input", () => this._suggShow(bn));
+      bn.addEventListener("focus", () => { if (bn.value.trim().length >= 2) this._suggShow(bn); });
+      bn.addEventListener("keydown", (e) => { if (e.key === "Escape") this._suggHide(); });
+      bn.addEventListener("blur", () => setTimeout(() => { if (bn.isConnected && root.activeElement !== bn) this._suggHide(); }, 250)); // daneben getippt = Pillen weg
+    }
     // ✏️ Topf-Zahl in der Zeile: daneben tippen oder Esc = abbrechen, alles bleibt wie es war
     root.querySelectorAll("form.potinline input").forEach((i) => {
       const stop = () => { if (!this._potEdit) return; this._potEdit = null; this._force = true; this._render(); };
@@ -2365,6 +2416,34 @@ class FixkostenCard extends HTMLElement {
         if (el.dataset.a !== "month") e.stopPropagation(); this._act(el, e);
       });
     });
+  }
+
+  // 💡 Pillen unter „Wofür?“ zeichnen: getippter Teil fett, ungefähr getroffen = gestrichelt, Farbe vom passenden Schnellknopf
+  _suggShow(inp) {
+    const box = inp.closest("form")?.nextElementSibling;
+    if (!box?.classList.contains("sugg")) return;
+    const list = fkSuggest(this._data, inp.value);
+    if (!list.length) { this._suggHide(); return; }
+    box.innerHTML = list.map((r) => {
+      const nm = r.name, lbl = r.at >= 0 ? `${esc(nm.slice(0, r.at))}<b>${esc(nm.slice(r.at, r.at + r.len))}</b>${esc(nm.slice(r.at + r.len))}` : esc(nm), c = qcol(this._data, nm);
+      return `<button type="button" class="sug${r.fuzzy ? " fuzzy" : ""}" data-v="${esc(nm)}"${c ? ` style="--sc:${c}"` : ""}><span>${lbl}</span></button>`; // <span>: sonst reißt die Lücke (gap) das Wort am fetten Teil auseinander
+    }).join("");
+    box.querySelectorAll(".sug").forEach((b) => {
+      b.addEventListener("pointerdown", (e) => e.preventDefault()); // Tastatur bleibt offen, Feld verliert den Fokus nicht
+      b.addEventListener("mousedown", (e) => e.preventDefault());
+      b.addEventListener("click", (e) => { e.stopPropagation(); this._suggPick(b.dataset.v); });
+    });
+    box.hidden = false;
+  }
+  _suggHide() { const box = this.shadowRoot.querySelector(".sugg"); if (box && !box.hidden) { box.hidden = true; box.innerHTML = ""; } }
+  // Antippen = Name rein, Pillen weg, Cursor ins (leere) Betragsfeld – ohne letzten Betrag (Marco)
+  _suggPick(name) {
+    const f = this.shadowRoot.querySelector('form[data-a="booking"]');
+    if (!f) return;
+    f.querySelector('input[name="name"]').value = name;
+    this._quickName = name; // bleibt stehen, falls die Karte zwischendurch neu zeichnet
+    this._suggHide();
+    f.querySelector('input[name="amount"]')?.focus();
   }
 
   _act(el, e) {
@@ -2778,6 +2857,7 @@ class FixkostenCard extends HTMLElement {
 if (!customElements.get("fixkosten-card")) customElements.define("fixkosten-card", FixkostenCard);
 FixkostenCard.mascotDeco = fkMascotDeco; // 🧪 für Tests: welches Kostüm an welchem Tag
 FixkostenCard.plan = fkPlan; // 🧪 für Tests: Nächste 30 Tage
+FixkostenCard.suggest = fkSuggest; // 🧪 für Tests: Vorschläge bei „Wofür?“
 FixkostenCard.sortDay = fkSortDay; // 🧪 für Tests: Nach Tag sortieren
 FixkostenCard.verCmp = (a, b) => fkVerCmp(b, a); // 🧪 für Tests: so sortiert „Was ist neu“ (absteigend)
 FixkostenCard.i18n = { fkBlockKey, fkNorm, fkT, skip: FK_SKIP, attrs: FK_ATTRS }; // 🧪 für Tests: Übersetzung

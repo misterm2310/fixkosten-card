@@ -907,6 +907,46 @@ if (new Date().getDate() >= 6) {
   await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.bookings = fake.data.bookings.filter((b) => !/^w[123]$/.test(b.id)); fake.data.history.pop(); fake.data.posten.find((x) => x.id === "p3").day = 20; delete fake.data.einnahmen[0].day; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "home"; c._openSec.clear(); c._force = true; c._render(); });
 }
 
+// 💡 1.0.7-beta.6: Vorschläge beim Tippen in „Wofür?“ (wie die Einkaufsliste) + 📊 Statistik-Kästen zum Einklappen
+{
+  const sg = await p.evaluate(() => {
+    const S = customElements.get("fixkosten-card").suggest, now = Date.now();
+    const d = { bookings: [{ name: "PayPal - McDonalds", ts: now }, { name: "PayPal - McDonalds", ts: now - 9e5 }, { name: "PayPal - Claude", ts: now - 5e6 }, { name: "Bäckerei", ts: now }], history: [{ month: "2026-01", spent: { "Kino": 30, "PayPal - Claude": 20 } }], settings: { quick: ["PayPal", "Bäckerei"] } };
+    const names = (t) => S(d, t).map((r) => r.name + (r.fuzzy ? "~" : "")).join("|");
+    return { pay: names("Pay"), mc: names("Mc"), typo: names("mcdonals"), one: names("p"), exact: names("bäckerei"), max: S({ bookings: Array.from({ length: 9 }, (_, i) => ({ name: "Test " + i, ts: i })) }, "te").length };
+  });
+  check("Vorschläge: „Pay“ → häufigste zuerst, Schnellknopf hinten", sg.pay === "PayPal - McDonalds|PayPal - Claude|PayPal", JSON.stringify(sg));
+  check("Vorschläge: auch mitten im Wort („Mc“), Tippfehler gestrichelt, erst ab 2 Buchstaben, max. 5, genau getippt = kein Vorschlag", sg.mc === "PayPal - McDonalds" && sg.typo === "PayPal - McDonalds~" && sg.one === "" && sg.exact === "" && sg.max === 5, JSON.stringify(sg));
+  await p.evaluate(() => { fake.data.bookings.push({ id: "bmc", name: "PayPal - McDonalds", amount: 12.49, ts: Date.now() - 6e4, month: fake.data.month, cleared: false }); cb(JSON.parse(JSON.stringify(fake.data))); const c = document.querySelector("#c1"); c._view = "home"; c._sheet = null; c._open = null; c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  const nameIn = p.locator('#c1 form[data-a="booking"] input[name="name"]');
+  await nameIn.fill("Mc");
+  await p.waitForTimeout(50);
+  const pills = await sr(`const b = h.querySelector('.sugg'); return { hidden: b.hidden, html: [...b.querySelectorAll('.sug')].map((x) => x.firstElementChild.innerHTML).join('|'), col: b.querySelector('.sug')?.style.getPropertyValue('--sc'), qc: h.querySelector('.quick .chip[data-v="PayPal"]').style.getPropertyValue('--qc') };`);
+  check("Vorschläge: Pillen unter „Wofür?“, getippter Teil fett, Farbe vom Schnellknopf „PayPal“, kein Betrag", !pills.hidden && pills.html === "PayPal - <b>Mc</b>Donalds" && pills.col === pills.qc && !/€|12,49/.test(pills.html), JSON.stringify(pills));
+  await shot("vorschlaege.png");
+  await p.locator("#c1 .sugg .sug").first().click();
+  await p.waitForTimeout(80);
+  const picked = await sr(`const f = h.querySelector('form[data-a="booking"]'); return { name: f.name.value, amount: f.amount.value, focus: h.activeElement?.name, hidden: h.querySelector('.sugg').hidden };`);
+  check("Vorschlag antippen: Name drin, Pillen weg, Cursor im leeren Betragsfeld", picked.name === "PayPal - McDonalds" && picked.amount === "" && picked.focus === "amount" && picked.hidden, JSON.stringify(picked));
+  await nameIn.fill("");
+  await p.waitForTimeout(30);
+  check("Vorschläge: leeres Feld = keine Pillen", await sr(`return h.querySelector('.sugg').hidden;`));
+  await p.evaluate(() => { const c = document.querySelector("#c1"); c._quickName = null; fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "bmc"); cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._openSec = new Set(); c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  const st = await sr(`const s = [...h.querySelectorAll('.sec')].filter((x) => x.querySelector(':scope > .sechead.click')); return { n: s.length, zu: s.filter((x) => x.classList.contains('zu')).length, shown: s.filter((x) => [...x.children].some((c) => !c.classList.contains('sechead') && getComputedStyle(c).display !== 'none')).length };`);
+  check("Statistik: jeder Kasten zum Einklappen, Standard zu (nur Überschriften sichtbar)", st.n >= 6 && st.zu === st.n && st.shown === 0, JSON.stringify(st));
+  await shot("statistik-zu.png");
+  await p.locator("#c1 .sec .sechead.click").first().click();
+  await p.waitForTimeout(60);
+  const op = await sr(`const s = h.querySelector('.sec'); return { zu: s.classList.contains('zu'), curve: !!s.querySelector('svg.curve') && getComputedStyle(s.querySelector('svg.curve')).display !== 'none', chev: s.querySelector('.sechead .chev ha-icon')?.getAttribute('icon'), others: [...h.querySelectorAll('.sec.zu')].length };`);
+  check("Statistik: Überschrift antippen = auf (Kurve sichtbar, ⌃), die anderen bleiben zu", !op.zu && op.curve && op.chev === "mdi:chevron-up" && op.others === st.n - 1, JSON.stringify(op));
+  await shot("statistik-auf.png");
+  await p.locator("#c1 .sec .sechead.click").first().click();
+  await p.waitForTimeout(60);
+  check("Statistik: nochmal antippen = wieder zu", await sr(`return h.querySelector('.sec').classList.contains('zu');`));
+}
+
 // 🐷 1.0.3-beta.4: Topf-Zahl direkt in der Zeile ändern · 🏦 Umbuchen aufs Konto · ↩️ Haken zurücksetzen unter Bearbeiten
 {
   await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._open = null; c._openSec.clear(); c._openSec.add("toepfe"); c._force = true; c._render(); });

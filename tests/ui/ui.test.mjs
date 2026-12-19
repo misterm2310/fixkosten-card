@@ -582,6 +582,11 @@ await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "hom
 // 📊 Statistik-Reiter (1.0.1-beta.6): Durchschnitt, bester/schlechtester Monat, Vergleich, Jahressumme, Fixkosten-Anteil, Balken
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._sheet = null; c._force = true; c._render(); });
 await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
+// 📊 1.0.7-beta.7: Reiter-Pillen oben wie die Statistik der Einkaufsliste (Konto · Monate · Ausgaben), Konto zuerst
+check("Statistik: Reiter-Pillen Konto · Monate · Ausgaben, Konto aktiv", await sr(`const t = [...h.querySelectorAll('.stattabs .tab')]; return t.map((x) => x.dataset.v).join() === "konto,monate,ausgaben" && t[0].classList.contains("active") && /Dein Konto im/.test(h.querySelector('.sec').textContent) && !/Dein Monat im Schnitt|Teurer geworden/.test(h.querySelector('ha-card').textContent);`));
+await sr(`h.querySelector('.stattabs [data-v="ausgaben"]').click();`);
+check("Statistik: Reiter Ausgaben zeigt Wofür + Teurer, sonst nichts", await sr(`const t = h.querySelector('ha-card').textContent; return h.querySelector('.stattabs [data-v="ausgaben"]').classList.contains("active") && /Wofür ging das Geld/.test(t) && /Teurer geworden/.test(t) && !/Dein Konto im|Dein Monat im Schnitt/.test(t);`));
+await sr(`h.querySelector('.stattabs [data-v="monate"]').click();`);
 check("Statistik: Reiter da und alle Teile sichtbar", await sr(`const t = h.querySelector('ha-card').textContent; return /Dein Monat im Schnitt/.test(t) && /Am meisten übrig/.test(t) && /im Vergleich/.test(t) && /bisher/.test(t) && /Fixkosten-Anteil/.test(t) && /Ausgegeben/.test(t) && h.querySelectorAll('.sec .finfo').length >= 5 && !/Karte|Verfügbar am Ende/.test(h.querySelector('.pagehost, ha-card').querySelector('table')?.textContent || '') && h.querySelectorAll('.hist .m').length >= 2;`), await sr(`return h.querySelector('ha-card').textContent.slice(0, 300);`));
 check("Statistik: Vergleich mit Pfeil", await sr(`return !!h.querySelector('.trend');`));
 await shot("16-statistik.png");
@@ -662,7 +667,7 @@ await sr(`const f = h.querySelector('form.add'); f.querySelector('[name=name]').
 await new Promise((r) => setTimeout(r, 120));
 check("Budget: drüber = rot „3,00 € drüber“", await sr(`const b = [...h.querySelectorAll('.quick .chip.bud')].find((x) => /Bäckerei/.test(x.textContent)); return b?.classList.contains("over") && /3,00\\s€ drüber/.test(b.textContent);`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
 // Statistik
-await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._force = true; c._render(); });
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._statTab = "ausgaben"; c._force = true; c._render(); });
 check("Statistik: „Teurer geworden“ mit Streaming und Jahres-Mehrkosten", await sr(`const t = h.querySelector('ha-card').textContent; return /Teurer geworden/.test(t) && /Streaming/.test(t) && /24,00\\s€ im Jahr/.test(t);`));
 await p.evaluate(() => { const s = document.querySelector('#c1').shadowRoot; [...s.querySelectorAll('.sechead')].find((x) => /Teurer/.test(x.textContent))?.scrollIntoView(); });
 await shot("22-statistik-teurer.png");
@@ -746,7 +751,7 @@ check("Englisch: „Available“, Reiter Overview/Statistics/Edit", await sr(`re
 check("Englisch: eigene Namen bleiben deutsch (Schnellknopf „Bäckerei“)", await sr(`return [...h.querySelectorAll('.quick .chip')].some((x) => x.textContent.trim() === "Bäckerei");`));
 check("Englisch: Euro englisch geschrieben (€ vorn)", await sr(`return /^-?€/.test(h.querySelector('.big').textContent.trim());`), await sr(`return h.querySelector('.big').textContent;`));
 await shot("13-englisch.png");
-await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._sheet = null; c._force = true; c._render(); });
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._statTab = "monate"; c._sheet = null; c._force = true; c._render(); });
 await new Promise((r) => setTimeout(r, 80));
 check("Englisch: Statistik übersetzt", await sr(`const t = h.querySelector('ha-card').textContent; return /Your average month/.test(t) && /compared/.test(t) && /so far/.test(t) && /Taken in/.test(t) && !/Durchschnitt|Vergleich|bisher|Einkommens|übrig|Übrig|ausgegeben|Eingenommen/.test(t);`), await sr(`return h.querySelector('ha-card').textContent.replace(/\s+/g, " ").slice(0, 900);`));
 await shot("17-statistik-englisch.png");
@@ -894,7 +899,7 @@ if (new Date().getDate() >= 6) {
   const order = await p.evaluate(() => { const C = customElements.get("fixkosten-card"); return C.sortDay([{ id: "a" }, { id: "b", day: 5 }, { id: "c" }, { id: "d", day: 1 }], false, undefined, "a").map((x) => x.id).join(""); });
   check("Sortieren: mit Tag aufsteigend, ohne Tag hinten, gerade Tag entfernt = ganz hinten", order === "dbca", order);
   await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.bookings.push({ id: "w1", name: "Kino", amount: 60, ts: Date.now(), month: fake.data.month, cleared: true }, { id: "w2", name: "kino", amount: 20, ts: Date.now(), month: fake.data.month, cleared: true }, { id: "w3", name: "Geschenk Oma", amount: 25, ts: Date.now(), month: fake.data.month, cleared: true });
-    fake.data.history = [...(fake.data.history || []), { month: `${fake.data.month.slice(0, 4)}-01`, fix_total: 1, income_total: 1, bookings: 30, available_end: 0, spent: { Kino: 30 } }]; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._openSec.clear(); c._force = true; c._render(); });
+    fake.data.history = [...(fake.data.history || []), { month: `${fake.data.month.slice(0, 4)}-01`, fix_total: 1, income_total: 1, bookings: 30, available_end: 0, spent: { Kino: 30 } }]; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._statTab = "ausgaben"; c._openSec.clear(); c._force = true; c._render(); });
   await p.waitForTimeout(80);
   check("Wofür ging das Geld?: Kasten da, Monat + Jahr erst zu", await sr(`const s = h.querySelector('.sec.spent-by'); return !!s && s.querySelectorAll('.ghead.spt').length === 2 && !s.querySelector('.spr');`));
   await sr(`h.querySelector('[data-a="sec"][data-v="st:mon"]').click();`);
@@ -932,10 +937,10 @@ if (new Date().getDate() >= 6) {
   await nameIn.fill("");
   await p.waitForTimeout(30);
   check("Vorschläge: leeres Feld = keine Pillen", await sr(`return h.querySelector('.sugg').hidden;`));
-  await p.evaluate(() => { const c = document.querySelector("#c1"); c._quickName = null; fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "bmc"); cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._openSec = new Set(); c._force = true; c._render(); });
+  await p.evaluate(() => { const c = document.querySelector("#c1"); c._quickName = null; fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "bmc"); cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._statTab = null; c._openSec = new Set(); c._force = true; c._render(); });
   await p.waitForTimeout(80);
   const st = await sr(`const s = [...h.querySelectorAll('.sec')].filter((x) => x.querySelector(':scope > .sechead.click')); return { n: s.length, zu: s.filter((x) => x.classList.contains('zu')).length, shown: s.filter((x) => [...x.children].some((c) => !c.classList.contains('sechead') && getComputedStyle(c).display !== 'none')).length };`);
-  check("Statistik: jeder Kasten zum Einklappen, Standard zu (nur Überschriften sichtbar)", st.n >= 6 && st.zu === st.n && st.shown === 0, JSON.stringify(st));
+  check("Statistik: jeder Kasten zum Einklappen, Standard zu (nur Überschriften sichtbar)", st.n >= 2 && st.zu === st.n && st.shown === 0, JSON.stringify(st));
   await shot("statistik-zu.png");
   await p.locator("#c1 .sec .sechead.click").first().click();
   await p.waitForTimeout(60);

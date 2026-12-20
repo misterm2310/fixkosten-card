@@ -44,6 +44,8 @@ DEFAULT_SETTINGS = {
     "mascot": False,
     "veil": True,
     "late_on": True,        # ⚠️ „Nach 5 Tagen noch offen? Warnen“ – Fixkosten mit festem Tag und Ausgaben (Schalter in ⚙️ → Rechnen & Warnung)
+    "cancel_on": True,      # ⏰ Kündigungs-Wecker an (Schalter in ⚙️ → Rechnen & Warnung)
+    "plan_income": True,    # 📅 Einnahmen in „Nächste 30 Tage“ zeigen (Schalter in ⚙️ → Rechnen & Warnung)
     "show_by": False,       # 👤 bei Ausgaben zeigen, wer sie eingetragen hat (Schalter in ⚙️ → Ansicht)
     "lock_all": False,      # 🔒 ganze Karte mit PIN sperren (nicht nur ⚙️ und Bearbeiten)           # 🙈 Einnahmen, Töpfe und „Komplett“ verschleiern (Schalter, für alle)        # 🐷 Maskottchen Sparschwein oben links (für alle)
     "view": {},             # 👁️ Ansicht für alle: Abschnitt → False = ausgeblendet
@@ -55,6 +57,10 @@ MAX_LOG = 300            # 📜 Verlauf: so viele Einträge merken
 MAX_DAYS = 70            # 📈 Kontostand-Kurve: so viele Tage merken
 LATE_DAYS = 5            # ⚠️ „Abbuchung fehlt?“: so viele Tage nach dem festen Tag ohne Haken → orange
 MAX_HISTORY = 36          # 📊 Monatsrückblick: so viele Monate merken
+MAX_PRICES = 12           # 📈 Preis-Verlauf: so viele Preisänderungen pro Posten merken
+MAX_SPENT_NAMES = 30  # 📊 so viele „Wofür?“-Namen merkt sich der Rückblick je Monat (Rest = „…“)
+MAX_BELEG_BYTES = 3_000_000  # 📎 Beleg (Foto/PDF): höchstens so groß – als Text (base64) sind das ~4 MB = Grenze einer Home-Assistant-Nachricht
+BELEG_DIR = "fixkosten_belege"  # 📎 Ordner in /config für Beleg-Fotos (nicht öffentlich, nur über die angemeldete Verbindung)
 MAX_SEEN_OPS = 2000       # 🔁 schon verarbeitete Änderungen (gegen doppeltes Nachschicken aus der Offline-App)
 
 # 💱 Währungen: Code → Zeichen (für Texte im Verlauf)

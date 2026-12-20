@@ -719,3 +719,217 @@ async def test_nach_zuruecksetzen_keine_warnung(hass, setup, freezer):
     freezer.move_to(datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_time_zone(TZ)))
     m._check_month()
     assert m.data["reset_day"] == 0 and [x["name"] for x in m.summary()["late"]] == ["Strom"]  # 📅 neuer Monat = wieder alle Warnungen
+
+
+async def test_kuendigungs_wecker(hass, setup, freezer):
+    """⏰ 1.0.7-beta.1: „Läuft bis“ − Kündigungsfrist = letzter Kündigungstag; 30 Tage vorher meldet die Karte, verpasst = verlängert."""
+    from datetime import date
+
+    from custom_components.fixkosten.manager import add_months, cancel_info
+
+    assert add_months(date(2027, 3, 31), -1) == date(2027, 2, 28)
+    assert add_months(date(2026, 12, 15), 2) == date(2027, 2, 15)
+    m = mgr(hass)
+    m.import_csv(CSV)
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", "Handyvertrag")["id"], "contract_end": "2027-03-31", "notice": 3}}])
+    p = m.find("posten", "Handyvertrag")
+    assert p["contract_end"] == "2027-03-31" and p["notice"] == 3
+    # 10.11.: letzter Kündigungstag 31.12. ist noch 51 Tage weg → noch still
+    assert cancel_info(p, date(2026, 11, 10)) == {"end": "2027-03-31", "deadline": "2026-12-31", "days": 51}
+    assert m.summary()["cancel"] == []
+    freezer.move_to(datetime(2026, 12, 5, 12, 0, tzinfo=dt_util.get_time_zone(TZ)))
+    s = m.summary()
+    assert [x["name"] for x in s["cancel"]] == ["Handyvertrag"] and s["cancel"][0]["days"] == 26
+    m._changed()
+    await hass.async_block_till_done()
+    st = hass.states.get("sensor.fixkosten_bald_kuendigen")
+    assert st.state == "1" and st.attributes["vertraege"][0]["kuendigen_bis"] == "2026-12-31"
+    # verpasst → verlängert sich um 12 Monate, nächster Kündigungstag 31.12.2027
+    assert cancel_info(p, date(2027, 1, 2))["deadline"] == "2027-12-31"
+    # Schalter aus = still
+    m.apply([{"type": "settings", "settings": {"cancel_on": False}}])
+    assert m.summary()["cancel"] == []
+    m.apply([{"type": "settings", "settings": {"cancel_on": True}}])
+    # schon gekündigt: kein Wecker, nach März 2027 zählt er nicht mehr
+    m.apply([{"type": "posten_save", "item": {"id": p["id"], "cancelled": True}}])
+    assert m.summary()["cancel"] == []
+    m.data["month"] = "2027-03"
+    assert m._counts_this_month(p)
+    m.data["month"] = "2027-04"
+    assert not m._counts_this_month(p)
+    # Unsinn wird abgelehnt
+    assert not m.apply([{"type": "posten_save", "item": {"id": p["id"], "contract_end": "31.03.2027"}}])[0]["ok"]
+    assert not m.apply([{"type": "posten_save", "item": {"id": p["id"], "notice": 99}}])[0]["ok"]
+    assert m.find("posten", "Handyvertrag")["contract_end"] == "2027-03-31"
+
+
+async def test_plan_ansicht_und_schalter(hass, setup):
+    """📅 1.0.7-beta.1: „Nächste 30 Tage“ lässt sich ausblenden, Einnahmen darin abschalten."""
+    m = mgr(hass)
+    m.apply([{"type": "settings", "settings": {"view": {"plan": False}, "plan_income": False}}])
+    assert m.data["settings"]["view"]["plan"] is False and m.data["settings"]["plan_income"] is False
+
+
+async def test_preis_verlauf(hass, setup):
+    """📈 1.0.7-beta.2: dauerhafte Preisänderung wird gemerkt, „nur diesen Monat“ nicht."""
+    m = mgr(hass)
+    m.apply([{"type": "posten_save", "item": {"id": "n", "name": "Streaming", "amount": 12.99}}])
+    assert "prices" not in m.find("posten", "n")  # neu angelegt = noch kein Verlauf
+    m.apply([{"type": "posten_month", "id": "n", "amount": "5"}])  # nur diesen Monat
+    assert "prices" not in m.find("posten", "n")
+    m.apply([{"type": "posten_save", "item": {"id": "n", "name": "Streaming", "amount": "13,99"}}])
+    p = m.find("posten", "n")
+    assert [(x["old"], x["new"]) for x in p["prices"]] == [(12.99, 13.99)]
+    assert "📈" in m.data["log"][-1]["text"] and "→" in m.data["log"][-1]["text"]
+    m.apply([{"type": "posten_save", "item": {"id": "n", "name": "Streaming Plus"}}])  # nur Name = kein neuer Eintrag
+    m.apply([{"type": "posten_save", "item": {"id": "n", "amount": 13.99}}])  # gleicher Preis = kein neuer Eintrag
+    assert len(m.find("posten", "n")["prices"]) == 1
+    for i in range(20):
+        m.apply([{"type": "posten_save", "item": {"id": "n", "amount": 14 + i}}])
+    assert len(m.find("posten", "n")["prices"]) == 12  # nicht endlos
+
+
+async def test_budget_je_schnellknopf(hass, setup):
+    """🎯 1.0.7-beta.2: Budgets je Schnellknopf (klein geschrieben, 0/leer = weg)."""
+    m = mgr(hass)
+    m.apply([{"type": "settings", "settings": {"quick_budgets": {"Bäckerei": "40,00", "Amazon": 0, "x": "abc"}}}])
+    assert m.data["settings"].get("quick_budgets", {}) == {}  # ungültiger Betrag → ganze Änderung abgelehnt
+    res = m.apply([{"type": "settings", "settings": {"quick_budgets": {"Bäckerei": "40,00", "Amazon": 0}}}])
+    assert res[0]["ok"]
+    assert m.data["settings"]["quick_budgets"] == {"bäckerei": 40.0}
+
+
+async def test_beleg_foto(hass, setup, tmp_path):
+    """📎 1.0.7-beta.2: Beleg-Foto speichern, holen, ersetzen, löschen – nur echte Bilder."""
+    import base64
+    m = mgr(hass)
+    hass.config.config_dir = str(tmp_path)
+    m.apply([{"type": "posten_save", "item": {"id": "v", "name": "Haftpflicht", "amount": 5}}])
+    jpg = b"\xff\xd8\xff\xe0" + b"0" * 100
+    url = "data:image/jpeg;base64," + base64.b64encode(jpg).decode()
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_set("v", "data:text/plain;base64,aGFsbG8=")
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_set("v", "data:image/jpeg;base64," + base64.b64encode(b"kein bild").decode())
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_set("gibtsnicht", url)
+    meta = await m.async_beleg_set("v", url, "Test")
+    assert meta["size"] == len(jpg)
+    path = tmp_path / "fixkosten_belege" / (m.entry_id or "fixkosten") / "v.jpg"
+    assert path.read_bytes() == jpg
+    assert await m.async_beleg_get("v") == url
+    assert "📎" in m.data["log"][-1]["text"]
+    await m.async_beleg_delete("v")
+    assert "beleg" not in m.find("posten", "v") and not path.exists()
+    with pytest.raises(HomeAssistantError):
+        await m.async_beleg_get("v")
+    # Posten löschen nimmt das Foto mit
+    await m.async_beleg_set("v", url)
+    m.apply([{"type": "posten_delete", "id": "v"}])
+    for _ in range(50):  # Löschen läuft im Hintergrund (Datei-Zugriff nie im Hauptfaden)
+        await hass.async_block_till_done()
+        if not path.exists():
+            break
+        await hass.async_add_executor_job(path.exists)  # einmal durch die Hintergrund-Fäden
+    assert not path.exists()
+
+
+async def test_beleg_websocket(hass, setup, hass_ws_client, tmp_path):
+    """📎 Beleg-Foto über die angemeldete Verbindung (eigene Befehle, nicht im Postausgang)."""
+    import base64
+    hass.config.config_dir = str(tmp_path)
+    m = mgr(hass)
+    m.apply([{"type": "posten_save", "item": {"id": "w", "name": "Kfz", "amount": 30}}])
+    url = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"1" * 50).decode()
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "fixkosten/beleg_set", "posten": "w", "data": url})
+    r = await ws.receive_json()
+    assert r["success"] and r["result"]["type"] == "png"
+    await ws.send_json({"id": 2, "type": "fixkosten/beleg_get", "posten": "w"})
+    r = await ws.receive_json()
+    assert r["success"] and r["result"]["data"] == url
+    await ws.send_json({"id": 3, "type": "fixkosten/beleg_set", "posten": "../x", "data": url})
+    r = await ws.receive_json()
+    assert not r["success"]
+    await ws.send_json({"id": 4, "type": "fixkosten/beleg_delete", "posten": "w"})
+    r = await ws.receive_json()
+    assert r["success"] and "beleg" not in m.find("posten", "w")
+
+
+async def test_beleg_pdf(hass, setup, tmp_path):
+    """📄 1.0.7-beta.2: Beleg auch als PDF – echte PDF-Prüfung, Foto↔PDF ersetzen räumt die alte Datei weg."""
+    import base64
+    m = mgr(hass)
+    hass.config.config_dir = str(tmp_path)
+    m.apply([{"type": "posten_save", "item": {"id": "q", "name": "Hausrat", "amount": 9}}])
+    pdf = b"%PDF-1.4\n" + b"x" * 200 + b"\n%%EOF"
+    url = "data:application/pdf;base64," + base64.b64encode(pdf).decode()
+    with pytest.raises(HomeAssistantError):  # Endung PDF, Inhalt kein PDF
+        await m.async_beleg_set("q", "data:application/pdf;base64," + base64.b64encode(b"\xff\xd8\xffkein pdf").decode())
+    meta = await m.async_beleg_set("q", url)
+    assert meta["type"] == "pdf"
+    folder = tmp_path / "fixkosten_belege" / (m.entry_id or "fixkosten")
+    assert (folder / "q.pdf").read_bytes() == pdf
+    assert await m.async_beleg_get("q") == url
+    assert "📄" in m.data["log"][-1]["text"]
+    jpg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 50).decode()
+    await m.async_beleg_set("q", jpg)  # PDF durch Foto ersetzt
+    assert (folder / "q.jpg").exists() and not (folder / "q.pdf").exists()
+    await m.async_beleg_set("q", url)  # und zurück
+    assert (folder / "q.pdf").exists() and not (folder / "q.jpg").exists()
+    with pytest.raises(HomeAssistantError):  # zu groß
+        await m.async_beleg_set("q", "data:application/pdf;base64," + base64.b64encode(b"%PDF-" + b"0" * 3_000_001).decode())
+    await m.async_beleg_delete("q")
+    assert not (folder / "q.pdf").exists() and "beleg" not in m.find("posten", "q")
+
+
+async def test_einnahme_fester_tag(hass, setup):
+    """📅 1.0.7-beta.3: Einnahmen haben auch einen festen Tag (1–31, leer = keiner)."""
+    m = mgr(hass)
+    m.import_csv(CSV)
+    m.apply([{"type": "einnahme_save", "item": {"name": "Lohn Test", "amount": 2000, "day": 27, "date": "Vormonat"}}])
+    e = m.find("einnahme", "Lohn Test")
+    assert e["day"] == 27 and e["date"] == "Vormonat"
+    m.apply([{"type": "einnahme_save", "item": {"id": e["id"], "day": ""}}])
+    assert m.find("einnahme", "Lohn Test")["day"] is None
+    res = m.apply([{"type": "einnahme_save", "item": {"id": e["id"], "day": 40}}])
+    assert not res[0]["ok"]
+
+
+async def test_sortieren_bargeld_wofuer(hass, setup):
+    """📅 Nach Tag sortieren (ohne Tag hinten), 💶 Umbuchen nach Bargeld, 📊 Aufteilung der Ausgaben im Rückblick (1.0.7-beta.5)."""
+    m = mgr(hass)
+    m.import_csv(CSV)
+    g = m.data["groups"][0]["id"]
+    for p in m.data["posten"]:
+        p["group"] = g
+        p["day"] = None
+    names = [p["name"] for p in m.data["posten"]]
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", names[-1])["id"], "day": 2}}])
+    assert m.data["posten"][0]["name"] == names[-1]  # mit Tag nach vorn, die ohne Tag behalten ihre Reihenfolge
+    assert [p["name"] for p in m.data["posten"][1:]] == names[:-1]
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", names[0])["id"], "day": 1}}])
+    assert [p["name"] for p in m.data["posten"][:2]] == [names[0], names[-1]]
+    m.apply([{"type": "posten_save", "item": {"id": m.find("posten", names[0])["id"], "day": ""}}])
+    assert m.data["posten"][-1]["name"] == names[0]  # Tag weg = hinten dran
+    m.apply([{"type": "einnahme_save", "item": {"name": "Spät", "amount": 1, "day": 28}}, {"type": "einnahme_save", "item": {"name": "Früh", "amount": 1, "day": 3}}])
+    tagged = [e["name"] for e in m.data["einnahmen"] if e.get("day")]
+    assert tagged == ["Früh", "Spät"] and m.data["einnahmen"][0]["name"] == "Früh"
+    for p in m.data["posten"]:
+        p["day"] = 9 if p["name"] == names[1] else None
+    assert m.apply([{"type": "sort_day", "kind": "posten"}])[0]["ok"]
+    assert m.data["posten"][0]["name"] == names[1]
+    # 💶 Bargeld: Topf kleiner, Konto gleich
+    sp = m.find("topf", "Sparkonto")
+    before, konto = float(sp["amount"]), m.data["konto"]["balance"]
+    m.apply([{"type": "topf_move", "id": sp["id"], "to": "bar", "amount": 50}])
+    assert m.find("topf", "Sparkonto")["amount"] == round(before - 50, 2) and m.data["konto"]["balance"] == konto
+    assert "bar aus" in m.data["log"][-1]["text"] if m.data.get("log") else True
+    # 📊 Rückblick merkt sich, wofür das Geld ging
+    mk = m.data["month"]
+    m.apply([{"type": "booking_add", "op_id": "x1", "name": "Bäckerei", "amount": 5}, {"type": "booking_add", "op_id": "x2", "name": "bäckerei", "amount": 3},
+             {"type": "booking_add", "op_id": "x3", "name": "Tanken", "amount": 40}])
+    for b in m.data["bookings"]:
+        b["month"] = mk
+    m._roll_month("2099-01", by_hand=True)
+    assert m.data["history"][-1]["spent"] == {"Tanken": 40.0, "Bäckerei": 8.0}

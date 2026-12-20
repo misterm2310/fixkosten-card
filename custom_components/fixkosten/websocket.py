@@ -32,6 +32,9 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_errors_clear)
     websocket_api.async_register_command(hass, ws_factory_reset)
     websocket_api.async_register_command(hass, ws_books)
+    websocket_api.async_register_command(hass, ws_beleg_set)
+    websocket_api.async_register_command(hass, ws_beleg_get)
+    websocket_api.async_register_command(hass, ws_beleg_delete)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "fixkosten/books"})
@@ -157,4 +160,59 @@ def ws_factory_reset(hass: HomeAssistant, connection: websocket_api.ActiveConnec
         connection.send_error(msg["id"], "not_ready", "Fixkosten ist noch nicht eingerichtet (oder das Buch gibt es nicht)")
         return
     m.factory_reset()
+    connection.send_result(msg["id"], {"ok": True})
+
+
+
+# 📎 Beleg-Fotos: eigene Befehle (zu groß für den Postausgang der Offline-App, gehen nur mit Netz).
+# Die Fotos liegen in /config/fixkosten_belege/ und kommen nur über diese angemeldete Verbindung raus – keine offene Adresse.
+@websocket_api.websocket_command({
+    vol.Required("type"): "fixkosten/beleg_set",
+    vol.Optional("book"): vol.Any(str, None),
+    vol.Required("posten"): str,
+    vol.Required("data"): vol.All(str, vol.Length(max=4_200_000)),
+})
+@websocket_api.async_response
+async def ws_beleg_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    m = _manager(hass, msg)
+    if m is None:
+        connection.send_error(msg["id"], "not_ready", "Fixkosten ist noch nicht eingerichtet (oder das Buch gibt es nicht)")
+        return
+    try:
+        user = connection.user.name if connection.user else None
+        connection.send_result(msg["id"], await m.async_beleg_set(msg["posten"], msg["data"], user))
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "beleg_failed", str(err))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "fixkosten/beleg_get",
+    vol.Optional("book"): vol.Any(str, None),
+    vol.Required("posten"): str,
+})
+@websocket_api.async_response
+async def ws_beleg_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    m = _manager(hass, msg)
+    if m is None:
+        connection.send_error(msg["id"], "not_ready", "Fixkosten ist noch nicht eingerichtet (oder das Buch gibt es nicht)")
+        return
+    try:
+        connection.send_result(msg["id"], {"data": await m.async_beleg_get(msg["posten"])})
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "beleg_failed", str(err))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "fixkosten/beleg_delete",
+    vol.Optional("book"): vol.Any(str, None),
+    vol.Required("posten"): str,
+})
+@websocket_api.async_response
+async def ws_beleg_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    m = _manager(hass, msg)
+    if m is None:
+        connection.send_error(msg["id"], "not_ready", "Fixkosten ist noch nicht eingerichtet (oder das Buch gibt es nicht)")
+        return
+    user = connection.user.name if connection.user else None
+    await m.async_beleg_delete(msg["posten"], user)
     connection.send_result(msg["id"], {"ok": True})

@@ -464,7 +464,7 @@ await sr(`const x = h.querySelector('[data-a="setcalm"]'); x.checked = true; x.d
 check("Ruhiger Modus: nur auf diesem Gerät (localStorage)", await p.evaluate(() => document.querySelector('#c1').classList.contains('calm') && localStorage.getItem('fixkosten_calm') === 'true'));
 await sr(`const x = h.querySelector('[data-a="setcalm"]'); x.checked = false; x.dispatchEvent(new Event('change'));`);
 await sr(`h.querySelector('.head [data-a="back"]').click(); h.querySelector('[data-a="sheet"][data-v="view"]').click();`);
-check("Ansicht: 6 Schalter, alle an (ohne „Nächste Abbuchung“)", await sr(`const x = [...h.querySelectorAll('[data-a="setview"]')]; return x.length === 6 && x.every((i) => i.checked);`));
+check("Ansicht: 7 Schalter, alle an (ohne „Nächste Abbuchung“, mit „Nächste 30 Tage“)", await sr(`const x = [...h.querySelectorAll('[data-a="setview"]')]; return x.length === 7 && x.every((i) => i.checked);`));
 await shot("9b-ansicht.png");
 await sr(`const x = h.querySelector('[data-a="setview"][data-v="toepfe"]'); x.checked = false; x.dispatchEvent(new Event('change'));`);
 await new Promise((r) => setTimeout(r, 80));
@@ -582,6 +582,11 @@ await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "hom
 // 📊 Statistik-Reiter (1.0.1-beta.6): Durchschnitt, bester/schlechtester Monat, Vergleich, Jahressumme, Fixkosten-Anteil, Balken
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._sheet = null; c._force = true; c._render(); });
 await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
+// 📊 1.0.7-beta.7: Reiter-Pillen oben wie die Statistik der Einkaufsliste (Konto · Monate · Ausgaben), Konto zuerst
+check("Statistik: Reiter-Pillen Konto · Monate · Ausgaben, Konto aktiv", await sr(`const t = [...h.querySelectorAll('.stattabs .tab')]; return t.map((x) => x.dataset.v).join() === "konto,monate,ausgaben" && t[0].classList.contains("active") && /Dein Konto im/.test(h.querySelector('.sec').textContent) && !/Dein Monat im Schnitt|Teurer geworden/.test(h.querySelector('ha-card').textContent);`));
+await sr(`h.querySelector('.stattabs [data-v="ausgaben"]').click();`);
+check("Statistik: Reiter Ausgaben zeigt Wofür + Teurer, sonst nichts", await sr(`const t = h.querySelector('ha-card').textContent; return h.querySelector('.stattabs [data-v="ausgaben"]').classList.contains("active") && /Wofür ging das Geld/.test(t) && /Teurer geworden/.test(t) && !/Dein Konto im|Dein Monat im Schnitt/.test(t);`));
+await sr(`h.querySelector('.stattabs [data-v="monate"]').click();`);
 check("Statistik: Reiter da und alle Teile sichtbar", await sr(`const t = h.querySelector('ha-card').textContent; return /Dein Monat im Schnitt/.test(t) && /Am meisten übrig/.test(t) && /im Vergleich/.test(t) && /bisher/.test(t) && /Fixkosten-Anteil/.test(t) && /Ausgegeben/.test(t) && h.querySelectorAll('.sec .finfo').length >= 5 && !/Karte|Verfügbar am Ende/.test(h.querySelector('.pagehost, ha-card').querySelector('table')?.textContent || '') && h.querySelectorAll('.hist .m').length >= 2;`), await sr(`return h.querySelector('ha-card').textContent.slice(0, 300);`));
 check("Statistik: Vergleich mit Pfeil", await sr(`return !!h.querySelector('.trend');`));
 await shot("16-statistik.png");
@@ -636,6 +641,109 @@ await p.evaluate(() => { const c = document.querySelector('#c1'); c._server.sett
 check("Ansicht: Schalter „wer eingetragen hat“ da", await sr(`return !!h.querySelector('[data-a="setshowby"]');`));
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._sheet = null; c._force = true; c._render(); });
 
+// 📈🎯📎 1.0.7-beta.2: Preis-Verlauf, Budget je Schnellknopf, Beleg-Foto
+await p.evaluate(() => {
+  const c = document.querySelector('#c1'), sv = fake.data, mk = sv.month; // wie Home Assistant: Stand ändern und neu schicken
+  sv.posten.find((x) => x.id === "p3").prices = [{ ts: Date.now() - 60 * 864e5, old: 10.99, new: 12.99 }];
+  sv.posten.find((x) => x.id === "p5").beleg = { ts: Date.now(), size: 1234, type: "jpeg" };
+  sv.settings.quick_budgets = { "bäckerei": 40 };
+  sv.bookings = sv.bookings.filter((b) => b.name !== "Bäckerei");
+  sv.bookings.push({ id: "bb1", name: "Bäckerei", amount: 31, ts: Date.now() - 7200000, month: mk, cleared: true });
+  cb(JSON.parse(JSON.stringify(sv)));
+  c._view = "home"; c._openSec.add("g:g01"); c._openSec.add("g:g15"); c._force = true; c._render();
+});
+check("Preis: „📈 +2,00 € seit …“ am Posten", await sr(`return [...h.querySelectorAll('.tag.up')].some((t) => /\\+2,00\\s€ seit/.test(t.textContent));`), await sr(`return [...h.querySelectorAll('.tag')].map((t) => t.textContent).join("|");`));
+check("Budget: Knopf zeigt „noch 9,00 €“ mit Balken", await sr(`const b = [...h.querySelectorAll('.quick .chip.bud')].find((x) => /Bäckerei/.test(x.textContent)); return !!b && /noch 9,00/.test(b.textContent) && b.style.getPropertyValue('--bw') === "78%";`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.outerHTML).join("|") + JSON.stringify(h.host._data.settings.quick_budgets) + h.host._data.month + JSON.stringify(h.host._data.bookings);`));
+check("Beleg: „📎 Beleg“ am Posten", await sr(`return [...h.querySelectorAll('.tag[data-a="beleg"]')].length === 1;`));
+await shot("20-preis-budget-beleg.png");
+await sr(`h.querySelector('.tag[data-a="beleg"]').click();`);
+await p.waitForFunction(() => !!document.querySelector('#c1').shadowRoot.querySelector('.belegview img'), null, { timeout: 3000 }).catch(() => {});
+check("Beleg: Foto groß ansehen", await sr(`return !!h.querySelector('.belegview img') && /Handyvertrag/.test(h.querySelector('.belegview').textContent);`));
+await shot("21-beleg-ansehen.png");
+await sr(`h.querySelector('.belegview .btn[data-a="belegclose"]').click();`);
+check("Beleg: Schließen", await sr(`return !h.querySelector('.belegview');`));
+// Budget drüber: rot + Hinweis
+await sr(`const f = h.querySelector('form.add'); f.querySelector('[name=name]').value = "Bäckerei"; f.querySelector('[name=amount]').value = "12"; f.requestSubmit();`);
+await new Promise((r) => setTimeout(r, 120));
+check("Budget: drüber = rot „3,00 € drüber“", await sr(`const b = [...h.querySelectorAll('.quick .chip.bud')].find((x) => /Bäckerei/.test(x.textContent)); return b?.classList.contains("over") && /3,00\\s€ drüber/.test(b.textContent);`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
+// Statistik
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._statTab = "ausgaben"; c._force = true; c._render(); });
+check("Statistik: „Teurer geworden“ mit Streaming und Jahres-Mehrkosten", await sr(`const t = h.querySelector('ha-card').textContent; return /Teurer geworden/.test(t) && /Streaming/.test(t) && /24,00\\s€ im Jahr/.test(t);`));
+await p.evaluate(() => { const s = document.querySelector('#c1').shadowRoot; [...s.querySelectorAll('.sechead')].find((x) => /Teurer/.test(x.textContent))?.scrollIntoView(); });
+await shot("22-statistik-teurer.png");
+// Bearbeiten: Preis-Verlauf + Beleg-Knöpfe im Formular
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "edit"; c._open = { kind: "posten", id: "p5" }; c._force = true; c._render(); });
+check("Formular: Beleg ansehen/ersetzen/entfernen", await sr(`const f = h.querySelector('form.edit'); return !!f.querySelector('[data-a="beleg"]') && !!f.querySelector('input[type=file][data-a="belegfile"]') && !!f.querySelector('[data-a="belegdel"]');`));
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._open = { kind: "posten", id: "p3" }; c._force = true; c._render(); });
+check("Formular: Preis-Verlauf 10,99 → 12,99", await sr(`const t = h.querySelector('form.edit .pricelist')?.textContent || ""; return /10,99.*12,99/.test(t);`));
+// Foto hochladen (wird verkleinert und als JPEG geschickt)
+await p.evaluate(async () => {
+  const c = document.querySelector('#c1'); c._open = { kind: "posten", id: "p3" }; c._force = true; c._render();
+  const cv = document.createElement("canvas"); cv.width = 3000; cv.height = 2000; const g = cv.getContext("2d"); g.fillStyle = "#c00"; g.fillRect(0, 0, 3000, 2000);
+  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+  const inp = c.shadowRoot.querySelector('input[type=file][data-a="belegfile"]'), dt = new DataTransfer(); dt.items.add(new File([blob], "rechnung.png", { type: "image/png" }));
+  inp.files = dt.files; inp.dispatchEvent(new Event("change"));
+});
+await p.waitForFunction(() => (window.fake.msgs || []).some((m) => m.type === "fixkosten/beleg_set"), null, { timeout: 4000 }).catch(() => {});
+check("Foto hochladen: verkleinert (max. 1600 px) als JPEG geschickt", await p.evaluate(async () => {
+  const m = window.fake.msgs.find((x) => x.type === "fixkosten/beleg_set"); if (!m || m.posten !== "p3" || !/^data:image\/jpeg;base64,/.test(m.data)) return false;
+  const i = new Image(); i.src = m.data; await i.decode(); return i.width === 1600 && i.height === 1067;
+}));
+await new Promise((r) => setTimeout(r, 100));
+await shot("23-formular-beleg.png");
+// 📄 PDF anhängen: kommt unverändert als data:application/pdf an, zu groß = Hinweis statt Senden
+await p.evaluate(async () => {
+  const c = document.querySelector('#c1'); fake.msgs = []; c._open = { kind: "posten", id: "p6" }; c._force = true; c._render();
+  const inp = c.shadowRoot.querySelector('input[type=file][data-a="belegfile"]'), dt = new DataTransfer();
+  dt.items.add(new File(["%PDF-1.4\n%%EOF"], "vertrag.pdf", { type: "application/pdf" })); inp.files = dt.files; inp.dispatchEvent(new Event("change"));
+});
+await p.waitForFunction(() => (window.fake.msgs || []).some((m) => m.type === "fixkosten/beleg_set"), null, { timeout: 4000 }).catch(() => {});
+check("PDF anhängen: unverändert als PDF geschickt", await p.evaluate(() => { const m = fake.msgs.find((x) => x.type === "fixkosten/beleg_set"); return !!m && m.posten === "p6" && atob(m.data.split(",")[1]) === "%PDF-1.4\n%%EOF" && m.data.startsWith("data:application/pdf;base64,"); }));
+await new Promise((r) => setTimeout(r, 100));
+check("PDF: Formular zeigt „📄 PDF“ mit Größe", await sr(`return /PDF,\\s\\d+\\s?KB/.test(h.querySelector('form.edit').textContent);`), await sr(`return h.querySelector('form.edit .belegbox')?.parentElement.textContent;`));
+await p.evaluate(async () => {
+  const c = document.querySelector('#c1'); fake.msgs = []; c._force = true; c._render();
+  const inp = c.shadowRoot.querySelector('input[type=file][data-a="belegfile"]'), dt = new DataTransfer();
+  dt.items.add(new File([new Uint8Array(3_000_000)], "riesig.pdf", { type: "application/pdf" })); inp.files = dt.files; inp.dispatchEvent(new Event("change"));
+});
+await new Promise((r) => setTimeout(r, 150));
+check("PDF zu groß: nicht geschickt, Hinweis", await p.evaluate(() => !fake.msgs.some((x) => x.type === "fixkosten/beleg_set")) && await p.evaluate(() => /zu groß/.test(toasts.at(-1) || "")));
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._open = null; c._view = "home"; c._openSec.add("g:g15"); c._force = true; c._render(); });
+check("PDF: „📄 Beleg“ am Posten", await sr(`return [...h.querySelectorAll('.tag[data-a="beleg"]')].some((t) => /Beleg/.test(t.textContent) && t.title === "Beleg-PDF ansehen");`));
+await sr(`[...h.querySelectorAll('.tag[data-a="beleg"]')].find((t) => t.title === "Beleg-PDF ansehen").click();`);
+await p.waitForFunction(() => !!document.querySelector('#c1').shadowRoot.querySelector('.belegview a.btn'), null, { timeout: 3000 }).catch(() => {});
+check("PDF ansehen: Vorschau + „PDF öffnen“ (Blob-Adresse)", await sr(`const a = h.querySelector('.belegview a.btn'); return !!a && a.href.startsWith("blob:") && /\\.pdf$/.test(a.getAttribute("download")) && !!h.querySelector('.belegview iframe.bvpdf');`));
+await new Promise((r) => setTimeout(r, 400));
+await shot("25-pdf-ansehen.png");
+await sr(`h.querySelector('.belegview .btn[data-a="belegclose"]').click();`);
+// 💶 Ohne Budget: Knopf zeigt, was diesen Monat schon ausgegeben wurde (bei 0 nichts)
+await p.evaluate(() => { fake.data.bookings.push({ id: "nb1", name: "Netto, Lidl & Co.", amount: 31, ts: Date.now() - 3600000, month: fake.data.month, cleared: true }); cb(JSON.parse(JSON.stringify(fake.data))); });
+await new Promise((r) => setTimeout(r, 60));
+check("Ohne Budget: „31,00 € diesen Monat“, ohne Balken", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /Netto/.test(x.textContent)); return b?.classList.contains("spent") && /^31,00\\s€ diesen Monat$/.test(b.querySelector('small').textContent) && !b.querySelector('.bbar');`), await sr(`return [...h.querySelectorAll('.quick .chip')].map((x) => x.textContent).join("|");`));
+check("Ohne Budget und 0 €: nur der Name", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return !!b && b.textContent.trim() === "PayPal" && !b.classList.contains("spent");`));
+// 🏃 Zu langer kleiner Text = Lauftext, Knopf wird nicht breiter
+const wPay = await sr(`return [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)).offsetWidth;`);
+await p.evaluate(() => { fake.data.settings.quick_budgets = { paypal: 99999 }; cb(JSON.parse(JSON.stringify(fake.data))); });
+await new Promise((r) => setTimeout(r, 60));
+check("Lauftext: „noch 99.999,00 €“ läuft, Knopf bleibt gleich breit", await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.querySelector('small').classList.contains("run") && Math.abs(b.offsetWidth - ${wPay}) <= 2;`), await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.outerHTML + " " + b.offsetWidth;`) + " vorher " + wPay);
+// (Schriftbreite hängt vom Rechner ab – darum: läuft genau dann, wenn der Text nicht passt)
+// 📱 1.0.7-beta.4: unsichtbar gezeichnet (Handy-App) → nach dem Sichtbarwerden misst die Karte nach
+await p.evaluate(() => { const c = document.querySelector('#c1'); c.style.display = "none"; c._force = true; c._render(); });
+await p.waitForTimeout(60);
+const hiddenRun = await sr(`return [...h.querySelectorAll('.quick .chip small')].some((x) => x.classList.contains("run"));`);
+await p.evaluate(() => { document.querySelector('#c1').style.display = ""; });
+await p.waitForTimeout(150);
+check("Lauftext: unsichtbar gezeichnet, danach sichtbar = läuft trotzdem", !hiddenRun && await sr(`const b = [...h.querySelectorAll('.quick .chip')].find((x) => /PayPal/.test(x.textContent)); return b.querySelector('small').classList.contains("run");`));
+check("Lauftext: nur was nicht passt, läuft", await sr(`const sm = [...h.querySelectorAll('.quick .chip small')]; return sm.length > 0 && sm.every((x) => { const sp = x.firstElementChild, fits = x.classList.contains("run") ? sp.scrollWidth > x.clientWidth + 1 : sp.scrollWidth <= x.clientWidth + 1; return fits; });`));
+await shot("26-schnellknoepfe-ohne-budget.png");
+await p.evaluate(() => { fake.data.settings.quick_budgets = { "bäckerei": 40 }; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.evaluate(() => { fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "nb1"); delete fake.data.posten.find((x) => x.id === "p6").beleg; cb(JSON.parse(JSON.stringify(fake.data))); });
+// Schnellknopf-Einstellung: Budget-Feld
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._open = null; c._view = "set"; c._sheet = "quick"; c._qSel = "Bäckerei"; c._force = true; c._render(); });
+check("Schnellknopf: Budget-Feld mit 40", await sr(`const i = h.querySelector('input[data-a="qbudget"]'); return !!i && i.value === "40";`));
+await shot("24-schnellknopf-budget.png");
+await p.evaluate(() => { const c = document.querySelector('#c1'), sv = fake.data; delete sv.posten.find((x) => x.id === "p3").prices; delete sv.posten.find((x) => x.id === "p3").beleg; delete sv.posten.find((x) => x.id === "p5").beleg; sv.settings.quick_budgets = {}; sv.bookings = sv.bookings.filter((b) => b.name !== "Bäckerei"); cb(JSON.parse(JSON.stringify(sv))); c._view = "home"; c._sheet = null; c._qSel = null; c._force = true; c._render(); });
+
 // 🌍 Englisch (beta.17): language: en → Wörterbuch laden, alles übersetzen, eigene Namen bleiben
 await p.evaluate(() => { const c = document.querySelector('#c1'); c.setConfig({ title: "Fixkosten", language: "en" }); });
 await p.waitForFunction(() => /Available/.test(document.querySelector('#c1').shadowRoot.querySelector('.hero .lbl')?.textContent || ""), null, { timeout: 4000 }).catch(() => {});
@@ -643,7 +751,7 @@ check("Englisch: „Available“, Reiter Overview/Statistics/Edit", await sr(`re
 check("Englisch: eigene Namen bleiben deutsch (Schnellknopf „Bäckerei“)", await sr(`return [...h.querySelectorAll('.quick .chip')].some((x) => x.textContent.trim() === "Bäckerei");`));
 check("Englisch: Euro englisch geschrieben (€ vorn)", await sr(`return /^-?€/.test(h.querySelector('.big').textContent.trim());`), await sr(`return h.querySelector('.big').textContent;`));
 await shot("13-englisch.png");
-await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._sheet = null; c._force = true; c._render(); });
+await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "stat"; c._statTab = "monate"; c._sheet = null; c._force = true; c._render(); });
 await new Promise((r) => setTimeout(r, 80));
 check("Englisch: Statistik übersetzt", await sr(`const t = h.querySelector('ha-card').textContent; return /Your average month/.test(t) && /compared/.test(t) && /so far/.test(t) && /Taken in/.test(t) && !/Durchschnitt|Vergleich|bisher|Einkommens|übrig|Übrig|ausgegeben|Eingenommen/.test(t);`), await sr(`return h.querySelector('ha-card').textContent.replace(/\s+/g, " ").slice(0, 900);`));
 await shot("17-statistik-englisch.png");
@@ -757,12 +865,91 @@ if (new Date().getDate() >= 6) {
   await sr(`h.querySelector('[data-a="sec"][data-v="toepfe"]').click();`);
   await sr(`h.querySelector('.item[data-k="pot"][data-id="t2"]').click();`);
   await p.waitForTimeout(60);
-  check("Umbuchen: Zeile mit anderen Töpfen (ohne sich selbst)", await sr(`const o = [...h.querySelectorAll('form[data-a="potxfer"] select option')].map((x) => x.value); return o.join() === "konto,t1,t3" && !h.querySelector('.potpaid');`));
+  check("Umbuchen: Zeile mit anderen Töpfen (ohne sich selbst)", await sr(`const o = [...h.querySelectorAll('form[data-a="potxfer"] select option')].map((x) => x.value); return o.join() === "konto,bar,t1,t3" && !h.querySelector('.potpaid');`));
   await shot("24-topf-umbuchen.png");
   await sr(`const f = h.querySelector('form[data-a="potxfer"]'); f.to.value = "t3"; f.amount.value = "20"; f.requestSubmit();`);
   await p.waitForTimeout(200);
   check("Umbuchen: 20 von Bargeld nach PayPal, Summe gleich", await p.evaluate(([a, z]) => { const t = fake.data.toepfe; return t.find((x) => x.id === "t2").amount === a - 20 && t.find((x) => x.id === "t3").amount === z + 20 && fake.applied.some((o) => o.type === "topf_move"); }, [t2, t3]) && await p.evaluate(() => toasts.some((t) => /umgebucht/.test(t))));
   await p.evaluate(() => { const c = document.querySelector('#c1'); c._undo = null; c._open = null; c._openSec.clear(); c._force = true; c._render(); });
+}
+
+// 💶 1.0.7-beta.5: Umbuchen nach Bargeld – Topf kleiner, Konto bleibt
+{
+  await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._open = null; c._openSec.clear(); c._openSec.add("toepfe"); c._force = true; c._render(); });
+  const bal = await p.evaluate(() => fake.data.konto.balance), t1 = await p.evaluate(() => fake.data.toepfe.find((x) => x.id === "t1").amount);
+  await sr(`h.querySelector('.item[data-k="pot"][data-id="t1"] .n').click();`);
+  await p.waitForTimeout(80);
+  await sr(`const f = h.querySelector('form[data-a="potxfer"]'); f.to.value = "bar"; f.amount.value = "50"; f.requestSubmit();`);
+  await p.waitForTimeout(200);
+  check("Umbuchen nach Bargeld: Topf −50, Kontostand gleich, Hinweis", await p.evaluate(([b, t]) => fake.data.konto.balance === b && fake.data.toepfe.find((x) => x.id === "t1").amount === t - 50 && fake.applied.some((o) => o.type === "topf_move" && o.to === "bar"), [bal, t1]) && await p.evaluate(() => toasts.some((x) => /bar rausgenommen/.test(x))), await p.evaluate(() => toasts.slice(-2).join(" | ")));
+  await p.evaluate(() => { const c = document.querySelector('#c1'); c._undo = null; c._open = null; c._openSec.clear(); c._force = true; c._render(); });
+  check("Ausgaben: Knopf neben „Wofür?“ ist ein rotes Minus", await sr(`const b = h.querySelector('form[data-a="booking"] .addbtn'); return b.classList.contains("out") && getComputedStyle(b).backgroundColor !== getComputedStyle(h.querySelector('ha-card')).color;`));
+}
+
+// 📅 1.0.7-beta.5: Nach Tag sortieren, „am 02.“, Einnahmen wie Fixkosten · 📊 Wofür ging das Geld?
+{
+  await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.posten.find((x) => x.id === "p3").day = 2; fake.data.einnahmen[0].day = 27; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "edit"; c._openSec.clear(); c._openSec.add("e:posten"); c._openSec.add("e:einnahme"); c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  check("Bearbeiten: Tage zweistellig („am 02.“)", await sr(`return /am 02\\./.test(h.querySelector('.olist[data-list="posten"]').textContent) && !/am 2\\./.test(h.textContent);`));
+  check("Bearbeiten: Einnahmen mit „am 27.“ und Info dahinter", await sr(`const t = h.querySelector('.olist[data-list="einnahme"]').textContent; return /am 27\\./.test(t) && /30\\.01\\.2026/.test(t);`));
+  await sr(`h.querySelector('[data-a="sortday"][data-v="posten"]').click();`);
+  await p.waitForTimeout(150);
+  check("Nach Tag sortieren: Knopf schickt sort_day, Posten mit Tag 02. steht in seiner Gruppe vorn", await p.evaluate(() => fake.applied.some((o) => o.type === "sort_day" && o.kind === "posten")) && await sr(`const rows = [...h.querySelectorAll('.olist[data-list="posten"] > *')]; const g = rows.findIndex((x) => x.classList.contains("gsub")); return /Streaming/.test(rows[g + 1]?.textContent || "");`), await sr(`return [...h.querySelectorAll('.olist[data-list="posten"] > *')].map((x) => x.textContent.slice(0, 20)).join(" | ");`));
+  await shot("32-bearbeiten-nach-tag.png");
+  const order = await p.evaluate(() => { const C = customElements.get("fixkosten-card"); return C.sortDay([{ id: "a" }, { id: "b", day: 5 }, { id: "c" }, { id: "d", day: 1 }], false, undefined, "a").map((x) => x.id).join(""); });
+  check("Sortieren: mit Tag aufsteigend, ohne Tag hinten, gerade Tag entfernt = ganz hinten", order === "dbca", order);
+  await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.bookings.push({ id: "w1", name: "Kino", amount: 60, ts: Date.now(), month: fake.data.month, cleared: true }, { id: "w2", name: "kino", amount: 20, ts: Date.now(), month: fake.data.month, cleared: true }, { id: "w3", name: "Geschenk Oma", amount: 25, ts: Date.now(), month: fake.data.month, cleared: true });
+    fake.data.history = [...(fake.data.history || []), { month: `${fake.data.month.slice(0, 4)}-01`, fix_total: 1, income_total: 1, bookings: 30, available_end: 0, spent: { Kino: 30 } }]; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._statTab = "ausgaben"; c._openSec.clear(); c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  check("Wofür ging das Geld?: Kasten da, Monat + Jahr erst zu", await sr(`const s = h.querySelector('.sec.spent-by'); return !!s && s.querySelectorAll('.ghead.spt').length === 2 && !s.querySelector('.spr');`));
+  await sr(`h.querySelector('[data-a="sec"][data-v="st:mon"]').click();`);
+  await sr(`h.querySelector('[data-a="sec"][data-v="st:yr"]').click();`);
+  await p.waitForTimeout(80);
+  const sp = await sr(`return [...h.querySelectorAll('.sec.spent-by .spr')].map((x) => x.querySelector('.spn').textContent + "=" + x.querySelector('.spa').textContent.replace(/\s/g, " ")).join(" | ");`);
+  check("Wofür ging das Geld?: Kino zusammengezählt (Groß/klein egal), auch ohne Schnellknopf, Jahr mit Rückblick", /Kino=80,00.€/.test(sp) && /Geschenk Oma=25,00.€/.test(sp) && /Kino=110,00.€/.test(sp), sp);
+  await sr(`h.querySelector('.sec.spent-by').scrollIntoView();`);
+  await shot("33-wofuer-ging-das-geld.png");
+  await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.bookings = fake.data.bookings.filter((b) => !/^w[123]$/.test(b.id)); fake.data.history.pop(); fake.data.posten.find((x) => x.id === "p3").day = 20; delete fake.data.einnahmen[0].day; cb(JSON.parse(JSON.stringify(fake.data))); c._view = "home"; c._openSec.clear(); c._force = true; c._render(); });
+}
+
+// 💡 1.0.7-beta.6: Vorschläge beim Tippen in „Wofür?“ (wie die Einkaufsliste) + 📊 Statistik-Kästen zum Einklappen
+{
+  const sg = await p.evaluate(() => {
+    const S = customElements.get("fixkosten-card").suggest, now = Date.now();
+    const d = { bookings: [{ name: "PayPal - McDonalds", ts: now }, { name: "PayPal - McDonalds", ts: now - 9e5 }, { name: "PayPal - Claude", ts: now - 5e6 }, { name: "Bäckerei", ts: now }], history: [{ month: "2026-01", spent: { "Kino": 30, "PayPal - Claude": 20 } }], settings: { quick: ["PayPal", "Bäckerei"] } };
+    const names = (t) => S(d, t).map((r) => r.name + (r.fuzzy ? "~" : "")).join("|");
+    return { pay: names("Pay"), mc: names("Mc"), typo: names("mcdonals"), one: names("p"), exact: names("bäckerei"), max: S({ bookings: Array.from({ length: 9 }, (_, i) => ({ name: "Test " + i, ts: i })) }, "te").length };
+  });
+  check("Vorschläge: „Pay“ → häufigste zuerst, Schnellknopf hinten", sg.pay === "PayPal - McDonalds|PayPal - Claude|PayPal", JSON.stringify(sg));
+  check("Vorschläge: auch mitten im Wort („Mc“), Tippfehler gestrichelt, erst ab 2 Buchstaben, max. 5, genau getippt = kein Vorschlag", sg.mc === "PayPal - McDonalds" && sg.typo === "PayPal - McDonalds~" && sg.one === "" && sg.exact === "" && sg.max === 5, JSON.stringify(sg));
+  await p.evaluate(() => { fake.data.bookings.push({ id: "bmc", name: "PayPal - McDonalds", amount: 12.49, ts: Date.now() - 6e4, month: fake.data.month, cleared: false }); cb(JSON.parse(JSON.stringify(fake.data))); const c = document.querySelector("#c1"); c._view = "home"; c._sheet = null; c._open = null; c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  const nameIn = p.locator('#c1 form[data-a="booking"] input[name="name"]');
+  await nameIn.fill("Mc");
+  await p.waitForTimeout(50);
+  const pills = await sr(`const b = h.querySelector('.sugg'); return { hidden: b.hidden, html: [...b.querySelectorAll('.sug')].map((x) => x.firstElementChild.innerHTML).join('|'), col: b.querySelector('.sug')?.style.getPropertyValue('--sc'), qc: h.querySelector('.quick .chip[data-v="PayPal"]').style.getPropertyValue('--qc') };`);
+  check("Vorschläge: Pillen unter „Wofür?“, getippter Teil fett, Farbe vom Schnellknopf „PayPal“, kein Betrag", !pills.hidden && pills.html === "PayPal - <b>Mc</b>Donalds" && pills.col === pills.qc && !/€|12,49/.test(pills.html), JSON.stringify(pills));
+  await shot("vorschlaege.png");
+  await p.locator("#c1 .sugg .sug").first().click();
+  await p.waitForTimeout(80);
+  const picked = await sr(`const f = h.querySelector('form[data-a="booking"]'); return { name: f.name.value, amount: f.amount.value, focus: h.activeElement?.name, hidden: h.querySelector('.sugg').hidden };`);
+  check("Vorschlag antippen: Name drin, Pillen weg, Cursor im leeren Betragsfeld", picked.name === "PayPal - McDonalds" && picked.amount === "" && picked.focus === "amount" && picked.hidden, JSON.stringify(picked));
+  await nameIn.fill("");
+  await p.waitForTimeout(30);
+  check("Vorschläge: leeres Feld = keine Pillen", await sr(`return h.querySelector('.sugg').hidden;`));
+  await p.evaluate(() => { const c = document.querySelector("#c1"); c._quickName = null; fake.data.bookings = fake.data.bookings.filter((b) => b.id !== "bmc"); cb(JSON.parse(JSON.stringify(fake.data))); c._view = "stat"; c._statTab = null; c._openSec = new Set(); c._force = true; c._render(); });
+  await p.waitForTimeout(80);
+  const st = await sr(`const s = [...h.querySelectorAll('.sec')].filter((x) => x.querySelector(':scope > .sechead.click')); return { n: s.length, zu: s.filter((x) => x.classList.contains('zu')).length, shown: s.filter((x) => [...x.children].some((c) => !c.classList.contains('sechead') && getComputedStyle(c).display !== 'none')).length };`);
+  check("Statistik: jeder Kasten zum Einklappen, Standard zu (nur Überschriften sichtbar)", st.n >= 2 && st.zu === st.n && st.shown === 0, JSON.stringify(st));
+  await shot("statistik-zu.png");
+  await p.locator("#c1 .sec .sechead.click").first().click();
+  await p.waitForTimeout(60);
+  const op = await sr(`const s = h.querySelector('.sec'); return { zu: s.classList.contains('zu'), curve: !!s.querySelector('svg.curve') && getComputedStyle(s.querySelector('svg.curve')).display !== 'none', chev: s.querySelector('.sechead .chev ha-icon')?.getAttribute('icon'), others: [...h.querySelectorAll('.sec.zu')].length };`);
+  check("Statistik: Überschrift antippen = auf (Kurve sichtbar, ⌃), die anderen bleiben zu", !op.zu && op.curve && op.chev === "mdi:chevron-up" && op.others === st.n - 1, JSON.stringify(op));
+  await shot("statistik-auf.png");
+  await p.locator("#c1 .sec .sechead.click").first().click();
+  await p.waitForTimeout(60);
+  check("Statistik: nochmal antippen = wieder zu", await sr(`return h.querySelector('.sec').classList.contains('zu');`));
 }
 
 // 🐷 1.0.3-beta.4: Topf-Zahl direkt in der Zeile ändern · 🏦 Umbuchen aufs Konto · ↩️ Haken zurücksetzen unter Bearbeiten
@@ -850,6 +1037,58 @@ check("Kurve: Monatsende = „Verfügbar“", await p.evaluate(() => { const c =
 check("Kurve: Vergangenheit aus den gemerkten Tagen", await p.evaluate(() => { const c = document.querySelector('#c1'); const k = c._curve(c._data); return new Date().getDate() < 2 || k.past.length === new Date().getDate(); }));
 await shot("25-kontostand-kurve.png");
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._force = true; c._render(); });
+
+// 📅 1.0.7-beta.1: Nächste 30 Tage – Rechnung mit festem Datum (15.12.2026, Monat läuft, über den Jahreswechsel)
+const plan = await p.evaluate(() => {
+  const C = customElements.get("fixkosten-card");
+  const d = { month: "2026-12", groups: [{ id: "g01", start_day: 1 }, { id: "g15", start_day: 15 }], paid: { a: { paid: true } }, received: {}, skip: {}, month_price: { b: 70 }, settings: {}, konto: { balance: 1000 },
+    posten: [{ id: "a", name: "Miete", amount: 800, group: "g01" }, { id: "b", name: "Strom", amount: 65, group: "g01", day: 20 }, { id: "c", name: "Kfz", amount: 120, group: "g15", months: [3] },
+      { id: "e", name: "Rate", amount: 50, group: "g01", day: 3, until: "2026-12" }, { id: "f", name: "Handy", amount: 30, group: "g15", day: 10 }, { id: "g", name: "Pause", amount: 9, group: "g01", active: false },
+      { id: "h", name: "Fitness", amount: 25, group: "g01", day: 1, contract_end: "2027-01-31", notice: 1 }],
+    einnahmen: [{ id: "i", name: "Lohn", amount: 2000, date: "monatlich am 1." }, { id: "j", name: "Bonus", amount: 99, date: "irgendwann" }], bookings: [{ id: "k", name: "Bäcker", amount: 5, cleared: false }] };
+  const r = C.plan(d, new Date(2026, 11, 15, 9));
+  const off = C.plan({ ...d, settings: { plan_income: false } }, new Date(2026, 11, 15, 9));
+  return { rows: r.rows.map((x) => `${x.date.getDate()}.${x.date.getMonth() + 1}:${x.name}:${x.amount}${x.late ? "!" : ""}`), out: r.out, inc: r.inc, after: r.after, noDay: r.noDay, offInc: off.inc };
+});
+check("30 Tage: richtige Zeilen (Sonderpreis, Monate, Raten-Ende, pausiert, überfällig = heute, Kündigungstag, Einnahme schon vorbei = nicht drin)", JSON.stringify(plan.rows) === JSON.stringify(["15.12:1:-5", "15.12:Fitness:-25!", "15.12:Handy:-30!", "15.12:Rate:-50!", "20.12:Strom:-70", "31.12:Fitness:0", "1.1:Fitness:-25", "1.1:Miete:-800", "1.1:Lohn:2000", "10.1:Handy:-30"]), JSON.stringify(plan.rows));
+// ✅ 1.0.7-beta.3: Fester Tag bei Einnahmen + alter Haken (vom Vormonat) versteckt den nächsten Lohn nicht
+const plan3 = await p.evaluate(() => {
+  const C = customElements.get("fixkosten-card"), now = new Date(2026, 11, 16, 9), ts = (y, m, dd) => new Date(y, m, dd, 12).getTime();
+  const base = { month: "2026-12", groups: [{ id: "g01", start_day: 1 }], paid: {}, skip: {}, month_price: {}, settings: {}, konto: { balance: 100 }, posten: [], bookings: [],
+    einnahmen: [{ id: "l", name: "Lohn", amount: 2000, day: 27, date: "kommt im Vormonat" }, { id: "k", name: "Kindergeld", amount: 255, date: "am 20." }] };
+  const row = (r) => r.rows.map((x) => `${x.date.getDate()}.${x.date.getMonth() + 1}:${x.name}`).join(",");
+  return {
+    old: row(C.plan({ ...base, received: { l: { paid: true, ts: ts(2026, 10, 27) }, k: { paid: true, ts: ts(2026, 10, 20) } } }, now)),
+    fresh: row(C.plan({ ...base, received: { l: { paid: true, ts: ts(2026, 11, 22) }, k: { paid: true, ts: ts(2026, 11, 16) } } }, now)),
+  };
+});
+check("30 Tage: fester Tag der Einnahme zählt, alter Haken vom Vormonat versteckt sie nicht", plan3.old === "20.12:Kindergeld,27.12:Lohn" && plan3.fresh === "", JSON.stringify(plan3));
+check("30 Tage: Summe, Einnahmen, Konto danach, Einnahme ohne Tag gezählt", plan.out === 1035 && plan.inc === 2000 && plan.after === 1965 && plan.noDay === 1 && plan.offInc === 0, JSON.stringify(plan));
+await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
+await p.waitForTimeout(60);
+check("30 Tage: Kasten unter der Kurve, mit Liste und Summe", await sr(`const s = [...h.querySelectorAll('.sec')]; return /Nächste 30 Tage/.test(s[1]?.textContent || '') && s[1].querySelectorAll('.prow').length > 0 && /Konto danach/.test(s[1].textContent);`));
+await shot("30-naechste-30-tage.png");
+await p.evaluate(() => { fake.data.settings.view = { ...(fake.data.settings.view || {}), plan: false }; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
+check("30 Tage: über Ansicht ausblendbar", await sr(`return !/Nächste 30 Tage/.test(h.querySelector('ha-card').textContent);`));
+// ⏰ Kündigungs-Wecker: Handyvertrag, letzter Kündigungstag in 10 Tagen → Hinweis oben + Schild am Posten
+await p.evaluate(() => { const c = document.querySelector('#c1'), t = new Date(); t.setDate(t.getDate() + 10); const end = new Date(t.getFullYear(), t.getMonth() + 3, t.getDate());
+  const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  delete fake.data.settings.view.plan; Object.assign(fake.data.posten.find((x) => x.name === "Handyvertrag"), { contract_end: iso(end), notice: 3 }); c._view = "home"; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
+check("Wecker: Hinweis oben „Bald kündigen?“", await sr(`return /Bald kündigen\?/.test(h.querySelector('.cancelhint')?.textContent || '') && /Handyvertrag/.test(h.querySelector('.cancelhint').textContent);`));
+await sr(`h.querySelector('.cancelhint').click();`);
+await p.waitForTimeout(80);
+check("Wecker: Antippen klappt die Gruppe auf, Posten hat „⏰ kündigen bis“", await sr(`const it = h.querySelector('.item.cancel'); return !!it && /kündigen bis/.test(it.textContent);`));
+await shot("31-kuendigungs-wecker.png");
+await sr(`h.querySelector('[data-a="tab"][data-v="stat"]').click();`);
+await p.waitForTimeout(60);
+check("Wecker: Kündigungstag steht in „Nächste 30 Tage“", await sr(`return !!h.querySelector('.prow.cancel');`));
+await p.evaluate(() => { const c = document.querySelector('#c1'); fake.data.posten.find((x) => x.name === "Handyvertrag").cancelled = true; c._view = "home"; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
+check("Wecker: „schon gekündigt“ = kein Hinweis mehr", await sr(`return !h.querySelector('.cancelhint');`));
+await p.evaluate(() => { const x = fake.data.posten.find((x) => x.name === "Handyvertrag"); delete x.contract_end; delete x.notice; delete x.cancelled; cb(JSON.parse(JSON.stringify(fake.data))); });
+await p.waitForTimeout(80);
 
 // 📚 Zweites Buch: Karte mit „buch“ fragt nach genau diesem Buch, eigener Postausgang, Editor zeigt alle Bücher
 const rb = await p.evaluate(async () => {

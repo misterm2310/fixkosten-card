@@ -9,6 +9,8 @@ Darum kann die Offline-App Änderungen sammeln und später nachschicken, ohne da
 
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 from urllib.parse import quote
 import hashlib
@@ -21,7 +23,8 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -34,6 +37,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     PIN_OFF_ITER,
     APP_URL,
+    BELEG_DIR,
     CURRENCIES,
     DEFAULT_GROUPS,
     DEFAULT_SETTINGS,
@@ -42,6 +46,9 @@ from .const import (
     MAX_DAYS,
     MAX_HISTORY,
     MAX_LOG,
+    MAX_BELEG_BYTES,
+    MAX_PRICES,
+    MAX_SPENT_NAMES,
     MAX_SEEN_OPS,
     PAY_SHORT,
     PAY_TYPES,
@@ -109,7 +116,34 @@ MONTH_NAMES_DE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", 
 NEW_MONTH_FROM_DAY = 20  # 🗓️ ab diesem Tag startet „Neuen Monat starten“ schon den nächsten Monat (Gehaltstag, Marco)
 
 
-VIEW_KEYS = ("next", "ausgaben", "fixkosten", "einnahmen", "staende", "toepfe", "konten")  # 👁️ was man ausblenden kann
+VIEW_KEYS = ("next", "ausgaben", "fixkosten", "einnahmen", "staende", "toepfe", "konten", "plan")  # plan = 📅 Nächste 30 Tage (Statistik)
+CANCEL_WARN_DAYS = 30  # ⏰ Kündigungs-Wecker: so viele Tage vor dem letzten Kündigungstag geht er los
+
+
+def add_months(day: date, n: int) -> date:
+    """📅 n Monate weiter (oder zurück); am 31. im kürzeren Monat zählt der letzte Tag."""
+    y, m = divmod(day.year * 12 + day.month - 1 + n, 12)
+    last = (date(y + (m + 1) // 12, (m + 1) % 12 + 1, 1) - timedelta(days=1)).day
+    return date(y, m + 1, min(day.day, last))
+
+
+def cancel_info(item: dict[str, Any], today: date) -> dict[str, Any] | None:
+    """⏰ Kündigungs-Wecker: Laufzeit-Ende und letzter Kündigungstag (verpasst = Vertrag verlängert sich von selbst)."""
+    end_s, notice = item.get("contract_end"), item.get("notice")
+    if not end_s or notice is None:
+        return None
+    try:
+        end = date.fromisoformat(str(end_s))
+    except ValueError:
+        return None
+    renew = int(item.get("renew", 12) or 0)
+    deadline = add_months(end, -int(notice))
+    for _ in range(600):  # verpasst? Dann läuft er um „renew“ Monate weiter
+        if deadline >= today or renew <= 0 or item.get("cancelled"):
+            break
+        end = add_months(end, renew)
+        deadline = add_months(end, -int(notice))
+    return {"end": end.isoformat(), "deadline": deadline.isoformat(), "days": (deadline - today).days}  # 👁️ was man ausblenden kann
 
 
 def _empty() -> dict[str, Any]:
@@ -220,6 +254,7 @@ class FixkostenManager:
             "income_total": summary["income_total"],
             "bookings": summary["bookings_month"],
             "available_end": summary["available"],
+            "spent": self._spent_by_name(old),  # 📊 1.0.7-beta.5: wofür das Geld ging (für „Wofür ging das Geld?“ im Jahr)
         })
         self.data["history"] = self.data["history"][-MAX_HISTORY:]
         if by_hand:
@@ -234,6 +269,36 @@ class FixkostenManager:
         cutoff = (dt_util.utcnow() - timedelta(days=MAX_BOOKINGS_DAYS)).timestamp() * 1000
         self.data["bookings"] = [b for b in self.data["bookings"] if b.get("ts", 0) >= cutoff or not b.get("cleared")]
         _LOGGER.info("Fixkosten: neuer Monat %s%s", new_key, " (von Hand gestartet)" if by_hand else "")
+
+    def _spent_by_name(self, month: str | None) -> dict[str, float]:
+        """📊 Ausgaben eines Monats nach „Wofür?“ zusammengezählt (Groß/klein egal, der erste Name gewinnt), die größten MAX_SPENT_NAMES."""
+        sums: dict[str, list] = {}
+        for b in self.data.get("bookings") or []:
+            if b.get("month") != month:
+                continue
+            name = str(b.get("name") or "").strip() or "?"
+            row = sums.setdefault(name.lower(), [name, 0.0])
+            row[1] += float(b.get("amount") or 0)
+        rows = sorted(sums.values(), key=lambda r: -r[1])
+        out = {n: round(v, 2) for n, v in rows[:MAX_SPENT_NAMES]}
+        rest = round(sum(v for _, v in rows[MAX_SPENT_NAMES:]), 2)
+        if rest:
+            out["…"] = round(out.get("…", 0) + rest, 2)
+        return out
+
+    def _sort_by_day(self, key: str, group: str | None = None, last: str | None = None) -> None:
+        """📅 1.0.7-beta.5: nach festem Tag sortieren (01., 05., 27. …), ohne Tag hinten in alter Reihenfolge.
+        Posten nur innerhalb ihrer Gruppe (group=None = jede Gruppe für sich). last = id, die gerade ihren Tag verloren hat → ganz hinten."""
+        lst = self.data[key]
+        if key == "posten":
+            groups = [group] if group is not None else list(dict.fromkeys(x.get("group") for x in lst))
+        else:
+            groups = [None]
+        for g in groups:
+            idx = [i for i, x in enumerate(lst) if key != "posten" or x.get("group") == g]
+            items = sorted((lst[i] for i in idx), key=lambda x: (0, int(x["day"])) if x.get("day") else (1, int(x["id"] == last)))
+            for i, it in zip(idx, items):
+                lst[i] = it
 
     # ------------------------------------------------------------------ 📣 Melden
     @callback
@@ -265,8 +330,24 @@ class FixkostenManager:
         until = item.get("until")  # 💳 Ratenzahlung: nach dem letzten Monat zählt der Posten nicht mehr
         if until and str(self.data["month"]) > str(until):
             return False
+        if item.get("cancelled") and item.get("contract_end") and str(self.data["month"]) > str(item["contract_end"])[:7]:
+            return False  # ✂️ gekündigt: nach dem letzten Laufzeit-Monat ist Schluss
         months = item.get("months") or []
         return not months or int(self.data["month"][5:7] or 0) in months
+
+    def cancel_soon(self) -> list[dict[str, Any]]:
+        """⏰ Verträge, deren letzter Kündigungstag in den nächsten CANCEL_WARN_DAYS Tagen liegt (gekündigte und pausierte nicht)."""
+        if self.data["settings"].get("cancel_on", True) is False:
+            return []
+        today = dt_util.now().date()
+        out = []
+        for p in self.data["posten"]:
+            if p.get("cancelled") or p.get("active", True) is False:
+                continue
+            info = cancel_info(p, today)
+            if info and 0 <= info["days"] <= CANCEL_WARN_DAYS:
+                out.append({"id": p["id"], "name": p.get("name", ""), "amount": round(float(p.get("amount", 0)), 2), **info})
+        return sorted(out, key=lambda x: x["deadline"])
 
     def amount_of(self, item: dict[str, Any]) -> float:
         """💶 Betrag eines Postens in diesem Monat: Sonderpreis (nur dieser Monat) oder der gespeicherte."""
@@ -346,7 +427,8 @@ class FixkostenManager:
             "next": next_item,
             "groups": group_info,
             "late": late,  # ⚠️ „Abbuchung fehlt?“: fester Tag + LATE_DAYS vorbei, aber noch nicht abgehakt
-            "late_bookings": self.late_bookings(),  # ⚠️ Ausgaben, die seit LATE_DAYS Tagen „noch nicht abgebucht“ sind
+            "late_bookings": self.late_bookings(),
+            "cancel": self.cancel_soon(),  # ⏰ Kündigungs-Wecker: bald kündigen, sonst verlängert sich der Vertrag  # ⚠️ Ausgaben, die seit LATE_DAYS Tagen „noch nicht abgebucht“ sind
         }
 
     def late_bookings(self) -> list[dict[str, Any]]:
@@ -521,7 +603,13 @@ class FixkostenManager:
         if kind in what and verb == "save":
             item = op.get("item") or {}
             name = item.get("name") or self._name(kind, item.get("id"))
-            return f"✏️ {what[kind]} „{name}“ {'geändert' if item.get('id') and self.find(kind, item['id']) else 'neu'}"
+            old = self.find(kind, item["id"]) if item.get("id") else None
+            price = ""
+            if kind == "posten" and old is not None and "amount" in item:
+                before, after = float(old.get("amount", 0) or 0), abs(parse_money(item.get("amount", 0)))
+                if before > 0 and round(before, 2) != round(after, 2):
+                    price = f" ({'📈' if after > before else '📉'} {self._eur(before)} → {self._eur(after)})"
+            return f"✏️ {what[kind]} „{name}“ {'geändert' if old else 'neu'}{price}"
         if kind in what and verb == "delete":
             return f"🗑️ {what[kind]} „{self._name(kind, op.get('id'))}“ gelöscht"
         if t == "paid":
@@ -556,6 +644,8 @@ class FixkostenManager:
             pot = self._name("topf", op.get("id"))
             return f"🐷 {amount} aus „{pot}“ genommen" if t == "topf_take" else f"🐷 {amount} in „{pot}“ zurückgelegt"
         if t == "topf_move":
+            if op.get("to") == "bar":
+                return f"💶 {self._eur(abs(parse_money(op.get('amount', 0))))} bar aus „{self._name('topf', op.get('id'))}“"
             to = "Konto" if op.get("to") == "konto" else self._name("topf", op.get("to"))
             return f"🔀 {self._eur(abs(parse_money(op.get('amount', 0))))} von „{self._name('topf', op.get('id'))}“ nach „{to}“ umgebucht"
         if t == "topf_keep":
@@ -564,6 +654,8 @@ class FixkostenManager:
             return f"↩️ „{(op.get('item') or {}).get('name') or ''}“ zurückgeholt"
         if t == "order":
             return "⠿ Reihenfolge geändert"
+        if t == "sort_day":
+            return "📅 Nach Tag sortiert"
         if t == "settings":
             return "⚙️ Einstellungen geändert"
         return None
@@ -598,7 +690,94 @@ class FixkostenManager:
         self.data["pin"], self.data["pin_off"] = pin, pin_off
         self.data["month"] = month_key(dt_util.now())
         self.errors = []
+        self.hass.async_add_executor_job(self._beleg_remove_all)  # 📎 alle Beleg-Fotos dieses Buchs weg
         self._changed()
+
+    # ------------------------------------------------------------------ 📎 Beleg-Fotos (liegen als Datei neben der Konfiguration, nie öffentlich)
+    def _beleg_dir(self) -> Path:
+        return Path(self.hass.config.path(BELEG_DIR)) / (self.entry_id or "fixkosten")
+
+    def _beleg_path(self, posten_id: str, ext: str = "jpg") -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(posten_id)):
+            raise HomeAssistantError("Ungültiger Posten")
+        return self._beleg_dir() / f"{posten_id}.{ext}"
+
+    @staticmethod
+    def _beleg_ext(beleg: dict[str, Any] | None) -> str:
+        return "pdf" if (beleg or {}).get("type") == "pdf" else "jpg"  # 📄 PDF als .pdf, Fotos (jpeg/png/webp) wie bisher als .jpg
+
+    def _beleg_remove(self, posten_id: str) -> None:
+        try:
+            for ext in ("jpg", "pdf"):  # egal was es war: beides weg
+                self._beleg_path(posten_id, ext).unlink(missing_ok=True)
+        except (OSError, HomeAssistantError) as err:
+            _LOGGER.warning("Fixkosten: Beleg-Foto %s nicht gelöscht: %s", posten_id, err)
+
+    def _beleg_remove_all(self) -> None:
+        folder = self._beleg_dir()
+        if folder.is_dir():
+            for f in [*folder.glob("*.jpg"), *folder.glob("*.pdf")]:
+                f.unlink(missing_ok=True)
+
+    async def async_beleg_set(self, posten_id: str, data_url: str, user: str | None = None) -> dict[str, Any]:
+        """📎 Foto (data:image/…;base64,…) oder 📄 PDF (data:application/pdf;base64,…) an einen Posten hängen – ersetzt ein altes."""
+        item = self.find("posten", posten_id)
+        if item is None:
+            raise HomeAssistantError("Den Posten gibt es nicht (mehr)")
+        head, _, b64 = str(data_url or "").partition(",")
+        kind = re.fullmatch(r"data:(?:image/(jpeg|png|webp)|application/(pdf));base64", head)
+        if not kind:
+            raise HomeAssistantError("Nur Fotos (JPG, PNG, WebP) oder PDF")
+        typ = kind.group(1) or kind.group(2)
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError) as err:
+            raise HomeAssistantError("Das Foto ist kaputt") from err
+        if not raw or len(raw) > MAX_BELEG_BYTES:
+            raise HomeAssistantError(f"Die Datei ist zu groß (höchstens {MAX_BELEG_BYTES / 1_000_000:.1f} MB)".replace(".", ","))
+        if typ == "pdf":
+            if raw[:5] != b"%PDF-":
+                raise HomeAssistantError("Das ist keine PDF")
+        elif not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n" or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP")):
+            raise HomeAssistantError("Das ist kein Foto")
+        meta = {"ts": int(dt_util.utcnow().timestamp() * 1000), "size": len(raw), "type": typ}
+        path = self._beleg_path(item["id"], self._beleg_ext(meta))
+        other = self._beleg_path(item["id"], "jpg" if typ == "pdf" else "pdf")
+
+        def _write() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(raw)
+            tmp.replace(path)
+            other.unlink(missing_ok=True)  # Foto durch PDF ersetzt (oder andersrum) = alte Datei weg
+
+        await self.hass.async_add_executor_job(_write)
+        item["beleg"] = meta
+        self._log({"type": "beleg"}, f"{'📄 Beleg-PDF' if typ == 'pdf' else '📎 Beleg-Foto'} an „{item['name']}“", user)
+        self._changed()
+        return item["beleg"]
+
+    async def async_beleg_get(self, posten_id: str) -> str:
+        """📎 Foto als data-URL zurück (nur über die angemeldete Verbindung, nie als offene Adresse)."""
+        item = self.find("posten", posten_id)
+        if item is None or not item.get("beleg"):
+            raise HomeAssistantError("Kein Beleg-Foto da")
+        path = self._beleg_path(item["id"], self._beleg_ext(item["beleg"]))
+        try:
+            raw = await self.hass.async_add_executor_job(path.read_bytes)
+        except OSError as err:
+            raise HomeAssistantError("Der Beleg fehlt auf der Festplatte") from err
+        typ = item["beleg"].get("type") or "jpeg"
+        return f"data:{'application/pdf' if typ == 'pdf' else 'image/' + typ};base64," + base64.b64encode(raw).decode("ascii")
+
+    async def async_beleg_delete(self, posten_id: str, user: str | None = None) -> None:
+        item = self.find("posten", posten_id)
+        if item is None:
+            return
+        await self.hass.async_add_executor_job(self._beleg_remove, item["id"])
+        if item.pop("beleg", None) is not None:
+            self._log({"type": "beleg"}, f"📎 Beleg von „{item['name']}“ entfernt", user)
+            self._changed()
 
     def _apply_one(self, op: dict[str, Any], user: str | None) -> None:
         t = op.get("type")
@@ -626,6 +805,8 @@ class FixkostenManager:
             d["received"].pop(item["id"], None)
             d["month_price"].pop(item["id"], None)
             d["skip"].pop(item["id"], None)
+            if kind == "posten" and item.get("beleg"):
+                self.hass.async_add_executor_job(self._beleg_remove, item["id"])  # 📎 Foto mit weg
         elif t in ("paid", "received"):
             kind = "posten" if t == "paid" else "einnahme"
             item = self.find(kind, op["id"])
@@ -730,6 +911,10 @@ class FixkostenManager:
                 src["updated"] = ts
                 d["konto"]["balance"] = round(float(d["konto"].get("balance", 0) or 0) + amount, 2)
                 return
+            if op.get("to") == "bar":  # 💶 1.0.7-beta.5: bar rausnehmen – Topf kleiner, Kontostand bleibt (das Geld ist in der Hand)
+                src["amount"] = round(float(src["amount"]) - amount, 2)
+                src["updated"] = ts
+                return
             dst = self._pot(op.get("to"))
             if dst is None:
                 raise HomeAssistantError("Topf nicht gefunden")
@@ -755,6 +940,11 @@ class FixkostenManager:
             if not any(x["id"] == item["id"] for x in d[key]):
                 idx = max(0, min(int(op.get("index", len(d[key]))), len(d[key])))
                 d[key].insert(idx, dict(item))
+        elif t == "sort_day":  # 📅 Knopf „Nach Tag sortieren“ (Posten: jede Gruppe für sich)
+            kind = op.get("kind")
+            if kind not in ("posten", "einnahme"):
+                raise HomeAssistantError("Diese Liste kann man nicht nach Tag sortieren")
+            self._sort_by_day(LIST_KINDS[kind])
         elif t == "order":  # ⠿ Reihenfolge per Ziehen (Posten auch in eine andere Gruppe)
             kind = op.get("kind")
             if kind not in LIST_KINDS:
@@ -780,6 +970,13 @@ class FixkostenManager:
             if isinstance(s.get("quick_icons"), dict):  # ⚡ Symbol je Schnellknopf (Name klein → mdi:…)
                 d["settings"]["quick_icons"] = {str(k).strip().lower()[:30]: v for k, v in list(s["quick_icons"].items())[:32]
                                                 if isinstance(v, str) and re.fullmatch(r"mdi:[a-z0-9-]{1,60}", v)}
+            if isinstance(s.get("quick_budgets"), dict):  # 🎯 Monats-Budget je Schnellknopf (Name klein → Betrag, 0 = keins)
+                budgets = {}
+                for k, v in list(s["quick_budgets"].items())[:32]:
+                    amount = abs(parse_money(v))
+                    if amount > 0:
+                        budgets[str(k).strip().lower()[:30]] = round(amount, 2)
+                d["settings"]["quick_budgets"] = budgets
             if "debts_subtract" in s:
                 d["settings"]["debts_subtract"] = bool(s["debts_subtract"])
             if "warn_enabled" in s:  # 🔕 Warnung an/aus
@@ -791,7 +988,7 @@ class FixkostenManager:
                 if code not in CURRENCIES:
                     raise HomeAssistantError(f"Währung „{s['currency']}“ kenne ich nicht")
                 d["settings"]["currency"] = code
-            for flag in ("log_on", "labels", "mascot", "veil", "lock_all", "show_by", "late_on"):  # 📜 🔤 🐷 einfache Schalter
+            for flag in ("log_on", "labels", "mascot", "veil", "lock_all", "show_by", "late_on", "cancel_on", "plan_income"):  # 📜 🔤 🐷 einfache Schalter
                 if flag in s:
                     d["settings"][flag] = bool(s[flag])
             if isinstance(s.get("view"), dict):  # 👁️ Abschnitte ein-/ausblenden (für alle)
@@ -818,6 +1015,7 @@ class FixkostenManager:
         if existing is None and not name:
             raise HomeAssistantError("Name fehlt")
         target = existing or {"id": str(item.get("id") or new_id())}
+        old_day, old_group = target.get("day"), target.get("group")
         if name:
             target["name"] = name
         if kind == "konto":
@@ -834,7 +1032,14 @@ class FixkostenManager:
             target.setdefault("start_day", 1)
         else:
             if "amount" in item or existing is None:
-                target["amount"] = abs(parse_money(item.get("amount", 0)))
+                new_amount = abs(parse_money(item.get("amount", 0)))
+                old_amount = float(target.get("amount", 0) or 0)
+                if kind == "posten" and existing is not None and old_amount > 0 and round(new_amount, 2) != round(old_amount, 2):
+                    # 📈 Preis-Verlauf: jede dauerhafte Preisänderung merken (nicht „nur diesen Monat“), die letzten MAX_PRICES
+                    prices = list(target.get("prices") or [])
+                    prices.append({"ts": ts, "old": round(old_amount, 2), "new": round(new_amount, 2)})
+                    target["prices"] = prices[-MAX_PRICES:]
+                target["amount"] = new_amount
             if kind == "topf":
                 target["updated"] = ts
             elif kind == "stand":  # 📅 Datum ist änderbar: „date“ (JJJJ-MM-TT) setzt es, sonst bleibt es (neu = heute)
@@ -865,7 +1070,7 @@ class FixkostenManager:
                     target["months"] = sorted({int(m) for m in months if 1 <= int(m) <= 12})
                 if kind == "posten" and ("group" in item or existing is None):
                     target["group"] = self._group_ref(item.get("group"))
-                if kind == "posten" and "day" in item:  # 📅 fester Abbuchungstag (freiwillig)
+                if kind in ("posten", "einnahme") and "day" in item:  # 📅 fester Tag (freiwillig): Abbuchung bzw. Geld kommt (1.0.7-beta.3 auch Einnahmen)
                     day = int(item["day"]) if str(item["day"] or "").strip() else None
                     if day is not None and not 1 <= day <= 31:
                         raise HomeAssistantError("Fester Tag muss zwischen 1 und 31 liegen")
@@ -875,10 +1080,29 @@ class FixkostenManager:
                     if until and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", until):
                         raise HomeAssistantError("Raten bis: Monat als JJJJ-MM")
                     target["until"] = until or None
+                if kind == "posten" and "contract_end" in item:  # ⏰ Vertrag läuft bis (JJJJ-MM-TT, leer = kein Wecker)
+                    end = str(item["contract_end"] or "").strip()
+                    if end:
+                        try:
+                            date.fromisoformat(end)
+                        except ValueError as err:
+                            raise HomeAssistantError("Läuft bis: Datum als JJJJ-MM-TT") from err
+                    target["contract_end"] = end or None
+                for fld, top in (("notice", 24), ("renew", 36)):  # ⏰ Kündigungsfrist / Verlängerung in Monaten
+                    if kind == "posten" and fld in item:
+                        raw = str(item[fld] if item[fld] is not None else "").strip()
+                        val = int(raw) if raw else None
+                        if val is not None and not 0 <= val <= top:
+                            raise HomeAssistantError(f"{'Kündigungsfrist' if fld == 'notice' else 'Verlängerung'}: 0 bis {top} Monate")
+                        target[fld] = val
+                if kind == "posten" and "cancelled" in item:  # ✂️ schon gekündigt = kein Wecker, nach Laufzeit-Ende zählt er nicht mehr
+                    target["cancelled"] = bool(item["cancelled"])
                 if kind == "einnahme" and "date" in item:  # 📅 nur Info, z. B. „30.01.2026“ oder „monatlich am 1.“
                     target["date"] = str(item["date"] or "")[:30]
         if existing is None:
             self.data[key].append(target)
+        if kind in ("posten", "einnahme") and "day" in item and (existing is None or target.get("day") != old_day or target.get("group") != old_group):
+            self._sort_by_day(key, target.get("group") if kind == "posten" else None, None if target.get("day") else target["id"])  # 📅 Tag gespeichert = an die richtige Stelle (ohne Tag hinten)
         return target
 
     def _group_ref(self, ref: Any) -> str:
@@ -919,6 +1143,7 @@ class FixkostenManager:
         if replace:
             self.data["posten"], self.data["einnahmen"], self.data["toepfe"], self.data["staende"] = [], [], [], []
             self.data["paid"], self.data["received"], self.data["month_price"], self.data["skip"] = {}, {}, {}, {}
+            self.hass.async_add_executor_job(self._beleg_remove_all)  # 📎 alte Beleg-Fotos gehören zu den alten Posten
         ts = int(dt_util.utcnow().timestamp() * 1000)
         kinds = {"ausgabe": "posten", "ausgaben": "posten", "posten": "posten", "fix": "posten",
                  "einnahme": "einnahme", "einnahmen": "einnahme", "topf": "topf", "toepfe": "topf", "töpfe": "topf", "iban": "konto", "bankkonto": "konto",

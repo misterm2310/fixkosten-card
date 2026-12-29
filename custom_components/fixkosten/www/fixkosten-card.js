@@ -6,7 +6,8 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "__FK_VERSION__";
+const FK_VERSION = "1.0.8.1";
+const FK_IS_BETA = /-beta/.test(FK_VERSION) || FK_VERSION === "1.0.8.1";
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -49,7 +50,7 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
-  ["1.0.8-beta.1", "📅 <b>Offene saisonale Fixkosten bleiben erhalten:</b> Wird ein Monatswechsel gemacht und eine nur in diesem Monat gültige Fixkosten-Rechnung wurde noch nicht abgehakt, bleibt sie als überfälliger Posten sichtbar. Die Karte zeigt, aus welchem Monat sie stammt. Sobald du sie bezahlst oder löschst, verschwindet die Überfällig-Markierung."],
+  ["1.0.8.1", "📅 <b>Offene saisonale Fixkosten bleiben erhalten:</b> Wird ein Monatswechsel gemacht und eine nur in diesem Monat gültige Fixkosten-Rechnung wurde noch nicht abgehakt, bleibt sie als überfälliger Posten sichtbar. Die Karte zeigt, aus welchem Monat sie stammt. Sobald du sie bezahlst oder löschst, verschwindet die Überfällig-Markierung."],
   ["1.0.7", "🎉 <b>Offizielle Version 1.0.7:</b> Alles aus 7 Betas ist jetzt fest drin – danke fürs Testen! · 📅 <b>Nächste 30 Tage</b> in der Statistik: was abgeht, mit Datum, Betrag und Kontostand danach · ⏰ <b>Kündigungs-Wecker</b> gegen die heimliche Vertragsverlängerung · 📈 <b>Preis-Erhöhungs-Melder</b> mit Kasten „Teurer geworden“ · 🎯 <b>Budget je Schnellknopf</b> („noch 9 €“) · 📎 <b>Beleg am Posten</b> als Foto oder PDF · 📅 <b>Fester Tag bei Einnahmen</b> und Sortieren nach Tag · 💶 <b>Umbuchen nach Bargeld</b> · 💡 <b>Vorschläge beim Tippen</b> in „Wofür?“ · 📊 <b>Statistik im Look der Einkaufsliste:</b> Reiter Konto · Monate · Ausgaben, „Wofür ging das Geld?“ als Rangliste, alle Kästen zum Einklappen"],
   ["1.0.7-beta.7", "📊 <b>Statistik im Look der Einkaufsliste:</b> Oben stehen jetzt drei runde Reiter wie in der Statistik der Einkaufsliste – <b>Konto</b> (Kurve + Nächste 30 Tage), <b>Monate</b> (Schnitt, Vergleich, Jahr bisher, Fixkosten-Anteil, Monat für Monat) und <b>Ausgaben</b> (Wofür ging das Geld?, Teurer geworden). Antippen = umschalten. Die Balken bei „Wofür ging das Geld?“ sind jetzt Ranglisten wie bei der Einkaufsliste: Name · Balken · Betrag. Alle Zahlen bleiben gleich, die Kästen lassen sich weiter einklappen."],
   ["1.0.7-beta.6", "💡 <b>Vorschläge beim Tippen:</b> Tippst du bei den Ausgaben in „Wofür?“ ein paar Buchstaben (z. B. „Pay“), erscheinen darunter runde Knöpfe mit Namen, die du schon mal benutzt hast – genau wie bei der Einkaufsliste. Auch mitten im Wort („Mc“ findet „PayPal - McDonalds“), der getippte Teil ist fett, höchstens 5, die häufigsten vorne. Gestrichelt = nur ungefähr getroffen (Tippfehler). Antippen = Name steht drin und der Cursor springt direkt ins Betragsfeld. Die Karte lernt das von selbst aus deinen Ausgaben. · 📊 <b>Statistik zum Einklappen:</b> Jeder Kasten in der Statistik ist jetzt erst mal zu – Überschrift antippen = auf, nochmal = zu. So siehst du auf einen Blick, was es alles gibt."],
@@ -2122,11 +2123,11 @@ class FixkostenCard extends HTMLElement {
   }
   // 🆕 Was ist neu – in der Beta oben ein oranger Kasten mit dem, was in DIESER Beta neu ist
   _newsHtml() {
-    if (FK_LANG === "en") return `<div class="betabox" translate="no"><b>${/-beta/.test(FK_VERSION) ? "🧪 You are on beta" : "Version"} ${FK_VERSION}</b><p class="small" style="margin:4px 0 2px">The release notes are written in German. You find them (and every version) on <a href="https://github.com/misterm2310/fixkosten-card/releases" target="_blank" rel="noopener">GitHub → Releases</a>.</p></div>`;
+    if (FK_LANG === "en") return `<div class="betabox" translate="no"><b>${FK_IS_BETA ? "🧪 You are on beta" : "Version"} ${FK_VERSION}</b><p class="small" style="margin:4px 0 2px">The release notes are written in German. You find them (and every version) on <a href="https://github.com/misterm2310/fixkosten-card/releases" target="_blank" rel="noopener">GitHub → Releases</a>.</p></div>`;
     // 🆕 wie bei der Einkaufsliste: oben der orange Beta-Kasten (jede Beta dieser Version, höchste oben),
     // darunter „Die letzten Neuerungen bis Version …“ aus den offiziellen Versionen (höchstens 15, Neueste oben)
     const base = FK_VERSION.replace(/-beta.*$/, ""), sorted = [...FK_NEWS].sort((a, b) => fkVerCmp(b[0], a[0]));
-    const betas = /-beta/.test(FK_VERSION) ? sorted.filter((n) => n[0].startsWith(base + "-beta") && fkVerCmp(n[0], FK_VERSION) <= 0) : [];
+    const betas = FK_IS_BETA ? sorted.filter((n) => n[0] === FK_VERSION || (n[0].startsWith(base + "-beta") && fkVerCmp(n[0], FK_VERSION) <= 0)) : [];
     const beta = betas.length ? `<div class="betabox"><b>🧪 Du bist in der Beta ${FK_VERSION}</b><p class="small" style="margin:4px 0 2px">Neu in dieser Beta:</p><ul style="margin:0">${betas.map((n) => `<li><b>${n[0].replace(/^.*-/, "")}</b> · ${n[1]}</li>`).join("")}</ul></div>` : "";
     const official = sorted.filter((n) => !/-beta/.test(n[0]) && fkVerCmp(n[0], FK_VERSION) <= 0);
     const items = official.flatMap((n) => n[1].split(" · ")).slice(0, 15);

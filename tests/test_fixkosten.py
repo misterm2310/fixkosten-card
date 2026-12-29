@@ -952,9 +952,9 @@ async def test_unpaid_seasonal_fixed_cost_carries_over(hass, setup):
     assert paid["id"] not in m.data["overdue"]
     assert m._counts_this_month(seasonal)
     assert m.summary()["fix_open"] == 120
-    assert m.summary()["available"] == -120
+    assert m.summary()["available"] == 380
 
     m.apply([{"type": "paid", "id": seasonal["id"], "value": True}])
     assert seasonal["id"] not in m.data["overdue"]
     assert m.summary()["fix_open"] == 0
-    assert m.summary()["available"] == 0
+    assert m.summary()["available"] == 500

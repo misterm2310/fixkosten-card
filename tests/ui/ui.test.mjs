@@ -1059,6 +1059,25 @@ if (new Date().getDate() >= 6) {
   await p.waitForTimeout(80);
   const n = await p.evaluate(() => customElements.get("fixkosten-card").plan({ month: "2026-12", groups: [{ id: "g", start_day: 1 }], paid: {}, overdue: { a: "2026-11" }, settings: {}, konto: { balance: 0 }, posten: [{ id: "a", name: "Kfz", amount: 120, group: "g", months: [11] }], einnahmen: [], bookings: [] }, new Date(2026, 11, 15, 9)).rows.length);
   check("Überfällig: steht in „Nächste 30 Tage“ nur einmal", n === 1, String(n));
+
+  // ➕ 1.0.8-beta.4: Posten gilt auch im laufenden Monat, der Vormonat ist offen – beide Beträge zusammen · offene letzte Rate zählt mit
+  await p.evaluate(([prev, prevNo, m]) => {
+    const g = fake.data.groups[0].id;
+    fake.data.posten.push({ id: "pOd", name: "Heizöl-Doppelt", amount: 120, months: [prevNo, m], group: g, pay: "lastschrift", active: true },
+      { id: "pRt", name: "Letzte-Rate-Offen", amount: 50, months: [prevNo], until: prev, group: g, pay: "lastschrift", active: true });
+    cb(JSON.parse(JSON.stringify(fake.data)));
+  }, [prev, prevNo, m]);
+  await p.waitForTimeout(80);
+  const ohne = await state();
+  await p.evaluate((prev) => { fake.data.overdue = { pOd: prev, pRt: prev }; cb(JSON.parse(JSON.stringify(fake.data))); const c = document.querySelector('#c1'); c._force = true; c._render(); }, prev);
+  await p.waitForTimeout(80);
+  const mit = await state(), rate = await p.evaluate(() => document.querySelector('#c1').shadowRoot.querySelector('[data-a="paid"][data-id="pRt"]')?.closest(".item").textContent.replace(/\s+/g, " ") || "");
+  check("Überfällig: zwei Monate hintereinander = beide Beträge, mit „davon … von früher“", /240,00/.test(mit.tags) && /davon.*120,00.*von früher/.test(mit.tags), mit.tags);
+  check("Überfällig: alte Schuld (120) und offene letzte Rate (50) zählen bei „offen“ mit", Math.abs(mit.open - ohne.open - 170) < 0.01, JSON.stringify([ohne.open, mit.open]));
+  check("Überfällig: offene letzte Rate heißt nicht „abbezahlt“", /letzte Rate/.test(rate) && !/abbezahlt/.test(rate), rate);
+  await shot("52-ueberfaellig-zwei-monate.png");
+  await p.evaluate((j) => { fake.data = JSON.parse(j); cb(JSON.parse(j)); }, saved);
+  await p.waitForTimeout(80);
 }
 
 // 📈 1.0.3-beta.2: Kontostand-Kurve im Monat (Statistik)

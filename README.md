@@ -178,7 +178,7 @@ Einlesen: in der Karte unter ⚙️ (nur Admins) oder per Aktion `fixkosten.csv_
 
 Am 1. eines Monats um 00:00 merkt sich die Integration den alten Monat für den Rückblick. Ist der Schalter **„Haken am Monatsanfang automatisch zurücksetzen“** (⚙️, Standard an) eingeschaltet, sind danach alle Haken wieder offen. Ist er aus, bleiben die Haken stehen, bis du sie selbst zurücksetzt. Hast du den Monat schon vorher mit **🗓️ „Neuen Monat starten“** begonnen, passiert um Mitternacht am 1. nichts mehr doppelt. Posten können auf bestimmte Monate beschränkt werden (z. B. Kfz-Steuer nur im März) oder pausiert werden.
 
-**Kfz-Steuer im März nicht abgehakt?** Dann bleibt sie im April als **„⚠️ überfällig seit März“** stehen und zählt weiter mit. Hakst du sie ab, bleibt sie bis zum nächsten Monatswechsel abgehakt sichtbar (Haken antippen = wieder offen). Danach ist sie weg, bis sie wieder dran ist.
+**Kfz-Steuer im März nicht abgehakt?** Dann bleibt sie im April als **„⚠️ überfällig seit März“** stehen und zählt weiter mit – in der Statistik aber nur in dem Monat, in dem du sie bezahlst. Ist der Posten im April selbst wieder dran, stehen beide Beträge zusammen da („davon … von früher“), und ein Haken gilt für beide. Auch eine offene **letzte Rate** bleibt so stehen, bis sie bezahlt ist. Hakst du die Kfz-Steuer ab, bleibt sie bis zum nächsten Monatswechsel abgehakt sichtbar (Haken antippen = wieder offen). Danach ist sie weg, bis sie wieder dran ist.
 
 </details>
 

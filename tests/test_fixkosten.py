@@ -987,3 +987,82 @@ async def test_paid_overdue_leaves_without_check_reset(hass, setup):
     m.apply([{"type": "paid", "id": p["id"], "value": True}])
     m._roll_month("2027-01", by_hand=False)
     assert p["id"] not in m.data["overdue"] and not m._counts_this_month(p)
+
+
+async def test_overdue_counts_once_in_statistics(hass, setup):
+    """📊 1.0.8-beta.4: 120 € offen im November, bezahlt im Dezember = 120 € im Jahr (nicht 240 €)."""
+    m = mgr(hass)
+    m.data["month"] = "2026-11"
+    m.apply([
+        {"type": "posten_save", "item": {"name": "Miete", "amount": 800, "group": "g01"}},
+        {"type": "posten_save", "item": {"name": "Kfz-Steuer", "amount": 120, "months": [11], "group": "g01"}},
+    ])
+    rent, tax = m.find("posten", "Miete"), m.find("posten", "Kfz-Steuer")
+    base = m.summary()["fix_total"] - 120
+    m.apply([{"type": "paid", "id": rent["id"], "value": True}])
+    m._roll_month("2026-12", by_hand=True)
+    nov = m.data["history"][-1]
+    assert (nov["month"], nov["fix_total"]) == ("2026-11", base)
+    m.apply([{"type": "paid", "id": tax["id"], "value": True}])
+    assert m.summary()["fix_total"] == base + 120
+    m._roll_month("2027-01", by_hand=True)
+    assert [h["fix_total"] for h in m.data["history"][-2:]] == [base, base + 120]
+
+
+async def test_overdue_two_months_in_a_row(hass, setup):
+    """➕ 1.0.8-beta.4: Posten gilt im November und Dezember – die Novemberschuld geht nicht verloren."""
+    m = mgr(hass)
+    m.data["month"] = "2026-11"
+    m.apply([{"type": "posten_save", "item": {"name": "Heizöl", "amount": 100, "months": [11, 12], "group": "g01"}},
+             {"type": "posten_save", "item": {"name": "Immer", "amount": 7, "months": list(range(1, 13)), "group": "g01"}}])
+    p, every = m.find("posten", "Heizöl"), m.find("posten", "Immer")
+    m._roll_month("2026-12", by_hand=True)
+    assert m.data["overdue"] == {p["id"]: "2026-11"}  # alle 12 Monate = normaler Monatsposten, keine Schuld
+    assert m.amount_of(p) == 200 and m.amount_of(every) == 7
+    # ✏️ Preis geändert: gilt für beide, solange nichts Abweichendes gemerkt ist
+    m.apply([{"type": "posten_save", "item": {"id": p["id"], "amount": 110}}])
+    assert m.data["overdue_sum"] == {} and m.amount_of(p) == 220
+    m.apply([{"type": "posten_save", "item": {"id": p["id"], "amount": 100}}])
+    # 🗓️ auch der Dezember bleibt offen: im Januar 200 €, ohne neuen Monat dazu
+    m._roll_month("2027-01", by_hand=False)
+    assert m.data["overdue"][p["id"]] == "2026-11" and m.amount_of(p) == 200
+    # ⏭️ ausgesetzt: zählt nicht, die Schuld bleibt aber gemerkt
+    m.apply([{"type": "posten_skip", "id": p["id"], "value": True}])
+    assert not m._counts_this_month(p)
+    m._roll_month("2027-02", by_hand=True)
+    assert m.amount_of(p) == 200 and m._counts_this_month(p)
+    # ✅ bezahlt: ein Haken für alles, danach ist alles weg
+    m.apply([{"type": "paid", "id": p["id"], "value": True}])
+    m._roll_month("2027-03", by_hand=True)
+    assert m.data["overdue"] == {} and m.data["overdue_sum"] == {} and not m._counts_this_month(p)
+    assert sum(h["fix_paid"] for h in m.data["history"][-4:]) == 200
+
+
+async def test_overdue_keeps_special_price(hass, setup):
+    """💶 Sonderpreis nur für November, nicht bezahlt: offen bleibt der Sonderpreis."""
+    m = mgr(hass)
+    m.data["month"] = "2026-11"
+    m.apply([{"type": "posten_save", "item": {"name": "Kfz-Steuer", "amount": 120, "months": [11], "group": "g01"}}])
+    p = m.find("posten", "Kfz-Steuer")
+    m.apply([{"type": "posten_month", "id": p["id"], "amount": 150}])
+    m._roll_month("2026-12", by_hand=True)
+    assert m.amount_of(p) == 150
+    m.apply([{"type": "posten_delete", "id": p["id"]}])
+    assert m.data["overdue"] == {} and m.data["overdue_sum"] == {}
+
+
+async def test_overdue_last_rate_still_counts(hass, setup):
+    """💳 1.0.8-beta.4: offene letzte Rate (nur in bestimmten Monaten) zählt nach dem Raten-Ende weiter mit."""
+    m = mgr(hass)
+    m.data["month"] = "2026-11"
+    m.apply([{"type": "konto", "balance": 500},
+             {"type": "posten_save", "item": {"name": "Rate", "amount": 50, "months": [5, 11], "until": "2026-11", "group": "g01"}}])
+    p = m.find("posten", "Rate")
+    m._roll_month("2026-12", by_hand=True)
+    s = m.summary()
+    assert m.data["overdue"][p["id"]] == "2026-11"
+    assert (s["fix_open"], s["available"]) == (50, 450)
+    m.apply([{"type": "paid", "id": p["id"], "value": True}])
+    assert m.summary()["fix_open"] == 0
+    m._roll_month("2027-05", by_hand=True)  # Mai wäre dran, aber die Raten sind durch
+    assert not m._counts_this_month(p)

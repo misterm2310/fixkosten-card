@@ -178,7 +178,7 @@ Import: in the card under ⚙️ (admins only) or with the action `fixkosten.csv
 
 On the 1st of a month at 00:00 the integration saves the old month for the review. If the switch **"Reset ticks automatically at the start of a month"** (⚙️, default on) is on, all ticks are open again afterwards. If it is off, the ticks stay until you reset them yourself. If you already started the month earlier with **🗓️ "Start new month"**, nothing happens twice at midnight on the 1st. Items can be limited to certain months (e.g. car tax only in March) or paused.
 
-**Car tax not ticked in March?** Then it stays in April as **"⚠️ overdue since March"** and still counts. Once you tick it, it stays visible as ticked until the next month change (tap the tick = open again). After that it is gone until it is due again.
+**Car tax not ticked in March?** Then it stays in April as **"⚠️ overdue since March"** and still counts – but in the statistics only in the month you pay it. If the item is due again in April itself, both amounts are shown together ("of which … from before") and one tick covers both. An unpaid **last instalment** stays the same way until it is paid. Once you tick the car tax, it stays visible as ticked until the next month change (tap the tick = open again). After that it is gone until it is due again.
 
 </details>
 

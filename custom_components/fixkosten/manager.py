@@ -157,7 +157,8 @@ def _empty() -> dict[str, Any]:
         "konto": {"balance": 0.0, "updated": 0},
         "month": "",
         "paid": {},
-        "overdue": {},  # ⚠️ nicht bezahlte saisonale Fixkosten aus einem früheren Monat
+        "overdue": {},  # ⚠️ nicht bezahlte saisonale Fixkosten aus einem früheren Monat (Posten-id → erster offener Monat)
+        "overdue_sum": {},  # ⚠️ mitgenommener offener Betrag, nur wenn er vom gespeicherten Preis abweicht (mehrere Monate offen, Sonderpreis)
         "received": {},
         "month_price": {},  # 💶 Preis nur für diesen Monat (Posten-id → Betrag), am Monatsanfang wieder weg
         "skip": {},  # ⏭️ diesen Monat ausgesetzt (Posten-id → Zeitstempel), am Monatsanfang wieder weg
@@ -248,9 +249,11 @@ class FixkostenManager:
         by_hand = 🗓️ Knopf „Neuen Monat starten“: Fixkosten-Haken immer weg, Einnahmen-Haken bleiben (Gehalt ist ja schon da)."""
         old = self.data.get("month")
         summary = self.summary()
+        overdue, overdue_sum, carried = self._carry_overdue(old)
         self.data["history"].append({
             "month": old,
-            "fix_total": summary["fix_total"],
+            # 📊 Was offen in den neuen Monat mitgeht, zählt erst in dem Monat, in dem es bezahlt wird – sonst stünde es doppelt in der Statistik
+            "fix_total": round(summary["fix_total"] - carried, 2),
             "fix_paid": summary["fix_paid"],
             "income_total": summary["income_total"],
             "bookings": summary["bookings_month"],
@@ -258,20 +261,7 @@ class FixkostenManager:
             "spent": self._spent_by_name(old),  # 📊 1.0.7-beta.5: wofür das Geld ging (für „Wofür ging das Geld?“ im Jahr)
         })
         self.data["history"] = self.data["history"][-MAX_HISTORY:]
-        # ⚠️ Saisonale Fixkosten bleiben offen, wenn sie im alten Monat gültig und noch nicht bezahlt waren.
-        # Die Marke bleibt auch nach dem Abhaken bis hierher stehen (Posten sichtbar, Haken rücknehmbar) – erst jetzt fliegen bezahlte raus.
-        overdue = self.data["overdue"] = {
-            k: v for k, v in (self.data.get("overdue") or {}).items() if not self.data["paid"].get(k, {}).get("paid")
-        }
-        old_month = int(str(old)[5:7]) if old and len(str(old)) >= 7 else 0
-        new_month = int(str(new_key)[5:7])
-        if old_month:
-            for item in self.data["posten"]:
-                months = item.get("months") or []
-                if (months and old_month in months and new_month not in months
-                        and self._counts_this_month(item)
-                        and not self.data["paid"].get(item["id"], {}).get("paid")):
-                    overdue.setdefault(item["id"], old)
+        self.data["overdue"], self.data["overdue_sum"] = overdue, overdue_sum
         if by_hand:
             self.data["paid"] = {}
         elif self.data["settings"].get("reset_checks", True):
@@ -284,6 +274,31 @@ class FixkostenManager:
         cutoff = (dt_util.utcnow() - timedelta(days=MAX_BOOKINGS_DAYS)).timestamp() * 1000
         self.data["bookings"] = [b for b in self.data["bookings"] if b.get("ts", 0) >= cutoff or not b.get("cleared")]
         _LOGGER.info("Fixkosten: neuer Monat %s%s", new_key, " (von Hand gestartet)" if by_hand else "")
+
+    def _carry_overdue(self, old: str | None) -> tuple[dict[str, str], dict[str, float], float]:
+        """⚠️ Welche saisonalen Fixkosten gehen offen in den neuen Monat mit? → (Marken, Beträge, Summe aus dem alten Monat).
+
+        Die Marke bleibt auch nach dem Abhaken bis zum Monatswechsel stehen (Posten sichtbar, Haken rücknehmbar) – erst hier fliegen bezahlte raus."""
+        marks, sums = self.data.get("overdue") or {}, self.data.get("overdue_sum") or {}
+        overdue: dict[str, str] = {}
+        overdue_sum: dict[str, float] = {}
+        carried = 0.0
+        for item in self.data["posten"]:
+            pid = item["id"]
+            if self.data["paid"].get(pid, {}).get("paid"):
+                continue
+            seasonal = 0 < len(set(item.get("months") or [])) < 12  # alle 12 Monate gewählt = ganz normaler Monatsposten
+            if old and self._counts_this_month(item) and (pid in marks or seasonal):
+                amount = round(self.amount_of(item), 2)  # samt älterer Schuld und Sonderpreis – so viel ist wirklich offen
+                overdue[pid] = marks.get(pid, old)
+                if amount != round(float(item.get("amount", 0)), 2):
+                    overdue_sum[pid] = amount
+                carried += amount
+            elif pid in marks:  # pausiert oder ausgesetzt: alte Schuld unverändert behalten
+                overdue[pid] = marks[pid]
+                if pid in sums:
+                    overdue_sum[pid] = sums[pid]
+        return overdue, overdue_sum, carried
 
     def _spent_by_name(self, month: str | None) -> dict[str, float]:
         """📊 Ausgaben eines Monats nach „Wofür?“ zusammengezählt (Groß/klein egal, der erste Name gewinnt), die größten MAX_SPENT_NAMES."""
@@ -342,13 +357,19 @@ class FixkostenManager:
             return False
         if item.get("id") in (self.data.get("skip") or {}):
             return False  # ⏭️ diesen Monat ausgesetzt – zählt nirgends mit, keine Warnung
+        if item.get("id") in (self.data.get("overdue") or {}):
+            return True  # ⚠️ alte Schuld zählt immer, auch nach der letzten Rate oder dem Vertragsende
+        return self._due_this_month(item)
+
+    def _due_this_month(self, item: dict[str, Any]) -> bool:
+        """📅 Ist der Posten laut Raten, Vertrag und „Nur in diesen Monaten“ in diesem Monat selbst dran (ohne alte Schuld)?"""
         until = item.get("until")  # 💳 Ratenzahlung: nach dem letzten Monat zählt der Posten nicht mehr
         if until and str(self.data["month"]) > str(until):
             return False
         if item.get("cancelled") and item.get("contract_end") and str(self.data["month"]) > str(item["contract_end"])[:7]:
             return False  # ✂️ gekündigt: nach dem letzten Laufzeit-Monat ist Schluss
         months = item.get("months") or []
-        return not months or int(self.data["month"][5:7] or 0) in months or item.get("id") in (self.data.get("overdue") or {})
+        return not months or int(self.data["month"][5:7] or 0) in months
 
     def cancel_soon(self) -> list[dict[str, Any]]:
         """⏰ Verträge, deren letzter Kündigungstag in den nächsten CANCEL_WARN_DAYS Tagen liegt (gekündigte und pausierte nicht)."""
@@ -365,9 +386,15 @@ class FixkostenManager:
         return sorted(out, key=lambda x: x["deadline"])
 
     def amount_of(self, item: dict[str, Any]) -> float:
-        """💶 Betrag eines Postens in diesem Monat: Sonderpreis (nur dieser Monat) oder der gespeicherte."""
+        """💶 Betrag eines Postens in diesem Monat: Sonderpreis (nur dieser Monat) oder der gespeicherte – bei Überfälligem plus alte Schuld."""
         special = (self.data.get("month_price") or {}).get(item.get("id"))
-        return float(special) if special is not None else float(item.get("amount", 0))
+        if special is not None:
+            return float(special)
+        amount = float(item.get("amount", 0))
+        if item.get("id") not in (self.data.get("overdue") or {}):
+            return amount
+        debt = float((self.data.get("overdue_sum") or {}).get(item["id"], amount))
+        return round(debt + (amount if self._due_this_month(item) else 0), 2)
 
     def summary(self) -> dict[str, Any]:
         """Alle Zahlen für Karte und Sensoren (Beträge immer positiv = Geld, das weggeht/reinkommt)."""
@@ -821,6 +848,7 @@ class FixkostenManager:
             d["month_price"].pop(item["id"], None)
             d["skip"].pop(item["id"], None)
             d["overdue"].pop(item["id"], None)
+            d["overdue_sum"].pop(item["id"], None)
             if kind == "posten" and item.get("beleg"):
                 self.hass.async_add_executor_job(self._beleg_remove, item["id"])  # 📎 Foto mit weg
         elif t in ("paid", "received"):

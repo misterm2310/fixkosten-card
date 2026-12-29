@@ -2128,7 +2128,7 @@ class FixkostenCard extends HTMLElement {
     // darunter „Die letzten Neuerungen bis Version …“ aus den offiziellen Versionen (höchstens 15, Neueste oben)
     const base = FK_VERSION.replace(/-beta.*$/, ""), sorted = [...FK_NEWS].sort((a, b) => fkVerCmp(b[0], a[0]));
     const betas = FK_IS_BETA ? sorted.filter((n) => n[0] === FK_VERSION || (n[0].startsWith(base + "-beta") && fkVerCmp(n[0], FK_VERSION) <= 0)) : [];
-    const beta = betas.length ? `<div class="betabox"><b>🧪 Du bist in der Beta ${FK_VERSION}</b><p class="small" style="margin:4px 0 2px">Neu in dieser Beta:</p><ul style="margin:0">${betas.map((n) => `<li><b>${n[0].replace(/^.*-/, "")}</b> · ${n[1]}</li>`).join("")}</ul></div>` : "";
+    const beta = betas.length ? `<div class="betabox"><b>🧪 Du bist in der Beta ${FK_VERSION}</b><p class="small" style="margin:4px 0 2px">Neu in dieser Beta:</p><ul style="margin:0">${betas.map((n) => `<li><b>${n[0]}</b> · ${n[1]}</li>`).join("")}</ul></div>` : "";
     const official = sorted.filter((n) => !/-beta/.test(n[0]) && fkVerCmp(n[0], FK_VERSION) <= 0);
     const items = official.flatMap((n) => n[1].split(" · ")).slice(0, 15);
     return `${beta}<p class="small">Die letzten Neuerungen bis Version <b>${official[0]?.[0] || FK_VERSION}</b> – das Neueste steht oben</p><ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>`;

@@ -6,8 +6,8 @@
 // - Jede Änderung (Haken, Ausgabe, Kontostand …) wird als kleine „Änderung“ verschickt.
 // - Klappt das Verschicken nicht (kein Netz), landet die Änderung im Postausgang und wird später nachgeschickt.
 //   Bis dahin rechnet die Karte selbst so, als wäre sie schon angekommen.
-const FK_VERSION = "1.0.8-beta.2";
-const FK_IS_BETA = /-beta/.test(FK_VERSION) || FK_VERSION === "1.0.8-beta.2";
+const FK_VERSION = "1.0.8-beta.3";
+const FK_IS_BETA = /-beta/.test(FK_VERSION);
 
 const PAY = {
   ueberweisung: ["Überweisung", "ü"], dauerauftrag: ["Dauerauftrag", "d"], lastschrift: ["Lastschrift", "l"],
@@ -50,7 +50,8 @@ const FK_GUIDE = [
 ];
 // 🆕 Was ist neu – das Neueste oben (wie bei der Einkaufsliste)
 const FK_NEWS = [
-  ["1.0.8-beta.2", "📅 <b>Offene saisonale Fixkosten bleiben erhalten:</b> Wird ein Monatswechsel gemacht und eine nur in diesem Monat gültige Fixkosten-Rechnung wurde noch nicht abgehakt, bleibt sie als überfälliger Posten sichtbar. Die Karte zeigt, aus welchem Monat sie stammt. Sobald du sie bezahlst oder löschst, verschwindet die Überfällig-Markierung."],
+  ["1.0.8-beta.3", "✅ <b>Überfällige Posten richtig abhaken:</b> Hakst du einen überfälligen Posten ab (z. B. die Kfz-Steuer aus dem letzten Monat), bleibt er jetzt bis zum nächsten Monatswechsel abgehakt stehen. Vertippt? Einfach nochmal antippen, dann ist er wieder offen. Der Betrag zählt in der Monatssumme und im Rückblick mit – vorher verschwand der Posten sofort ganz. · 📅 <b>Nächste 30 Tage:</b> Ein überfälliger Posten steht dort nur noch einmal, nicht im nächsten Monat gleich nochmal."],
+  ["1.0.8-beta.2", "📅 <b>Offene saisonale Fixkosten bleiben erhalten:</b> Wird ein Monatswechsel gemacht und eine nur in diesem Monat gültige Fixkosten-Rechnung wurde noch nicht abgehakt, bleibt sie als überfälliger Posten sichtbar. Die Karte zeigt, aus welchem Monat sie stammt. Sobald du sie bezahlst oder löschst, ist sie nicht mehr überfällig."],
   ["1.0.7", "🎉 <b>Offizielle Version 1.0.7:</b> Alles aus 7 Betas ist jetzt fest drin – danke fürs Testen! · 📅 <b>Nächste 30 Tage</b> in der Statistik: was abgeht, mit Datum, Betrag und Kontostand danach · ⏰ <b>Kündigungs-Wecker</b> gegen die heimliche Vertragsverlängerung · 📈 <b>Preis-Erhöhungs-Melder</b> mit Kasten „Teurer geworden“ · 🎯 <b>Budget je Schnellknopf</b> („noch 9 €“) · 📎 <b>Beleg am Posten</b> als Foto oder PDF · 📅 <b>Fester Tag bei Einnahmen</b> und Sortieren nach Tag · 💶 <b>Umbuchen nach Bargeld</b> · 💡 <b>Vorschläge beim Tippen</b> in „Wofür?“ · 📊 <b>Statistik im Look der Einkaufsliste:</b> Reiter Konto · Monate · Ausgaben, „Wofür ging das Geld?“ als Rangliste, alle Kästen zum Einklappen"],
   ["1.0.7-beta.7", "📊 <b>Statistik im Look der Einkaufsliste:</b> Oben stehen jetzt drei runde Reiter wie in der Statistik der Einkaufsliste – <b>Konto</b> (Kurve + Nächste 30 Tage), <b>Monate</b> (Schnitt, Vergleich, Jahr bisher, Fixkosten-Anteil, Monat für Monat) und <b>Ausgaben</b> (Wofür ging das Geld?, Teurer geworden). Antippen = umschalten. Die Balken bei „Wofür ging das Geld?“ sind jetzt Ranglisten wie bei der Einkaufsliste: Name · Balken · Betrag. Alle Zahlen bleiben gleich, die Kästen lassen sich weiter einklappen."],
   ["1.0.7-beta.6", "💡 <b>Vorschläge beim Tippen:</b> Tippst du bei den Ausgaben in „Wofür?“ ein paar Buchstaben (z. B. „Pay“), erscheinen darunter runde Knöpfe mit Namen, die du schon mal benutzt hast – genau wie bei der Einkaufsliste. Auch mitten im Wort („Mc“ findet „PayPal - McDonalds“), der getippte Teil ist fett, höchstens 5, die häufigsten vorne. Gestrichelt = nur ungefähr getroffen (Tippfehler). Antippen = Name steht drin und der Cursor springt direkt ins Betragsfeld. Die Karte lernt das von selbst aus deinen Ausgaben. · 📊 <b>Statistik zum Einklappen:</b> Jeder Kasten in der Statistik ist jetzt erst mal zu – Überschrift antippen = auf, nochmal = zu. So siehst du auf einen Blick, was es alles gibt."],
@@ -680,7 +681,7 @@ function fkPlan(d, now = new Date(), days = 30) {
   let noDay = 0, mk = d.month || monthKey(now);
   const at = (key, day) => { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, Math.min(day, new Date(y, m, 0).getDate())); };
   for (let i = 0; i < 3; i++, mk = fkNextMonth(mk)) {
-    const first = i === 0, dm = first ? d : { ...d, month: mk, skip: {}, month_price: {} };
+    const first = i === 0, dm = first ? d : { ...d, month: mk, skip: {}, month_price: {}, overdue: {} };
     for (const p of d.posten || []) {
       if (!countsThisMonth(dm, p) || (first && d.paid?.[p.id]?.paid)) continue;
       const day = p.day ? Number(p.day) : Number(groups.find((g) => g.id === p.group)?.start_day || 1);
@@ -742,17 +743,14 @@ function applyLocal(d, op) {
     d.month_price = d.month_price || {};
     if (op.amount == null || String(op.amount).trim() === "") delete d.month_price[op.id]; else d.month_price[op.id] = Math.abs(parseMoney(op.amount)) || 0;
   } else if (t === "paid") {
-    if (!op.month || op.month === d.month) {
-      d.paid[op.id] = { paid: !!op.value, ts: op.ts };
-      if (op.value) { d.overdue = d.overdue || {}; delete d.overdue[op.id]; }
-    }
+    if (!op.month || op.month === d.month) d.paid[op.id] = { paid: !!op.value, ts: op.ts }; // ⚠️ „überfällig“ bleibt bis zum Monatswechsel gemerkt (Haken rücknehmbar)
   } else if (t === "received") {
     d.received = d.received || {};
     if (!op.month || op.month === d.month) d.received[op.id] = { paid: !!op.value, ts: op.ts };
   } else if (t === "reset_checks" && op.new_month) { // 🗓️ Neuen Monat starten (Rückblick rechnet Home Assistant)
     if (fkAhead(d)) return;
     const nextMonth = fkNextMonth(d.month), oldMonth = Number(String(d.month).slice(5, 7)), nextMonthNumber = Number(nextMonth.slice(5, 7));
-    d.overdue = d.overdue || {};
+    d.overdue = Object.fromEntries(Object.entries(d.overdue || {}).filter(([id]) => !d.paid?.[id]?.paid)); // bezahlte fliegen erst jetzt raus
     for (const p of d.posten) {
       const months = p.months || [];
       if (months.length && months.includes(oldMonth) && !months.includes(nextMonthNumber) && countsThisMonth(d, p) && !d.paid?.[p.id]?.paid) d.overdue[p.id] = d.overdue[p.id] || d.month;
@@ -1714,7 +1712,7 @@ class FixkostenCard extends HTMLElement {
         <div class="btnrow">${skipped ? `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="0">${ic("restore")}Doch abbuchen</button>` : `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="1">${ic("skip-next")}Diesen Monat aussetzen</button>`}</div></form>`;
     };
     return `<div class="item ${on ? "done" : ""} ${mpOpen ? "opened" : ""} ${paused ? "paused" : ""} ${late ? "late" : ""} ${cSoon ? "cancel" : ""}" style="--cc:${late || cSoon ? "#fb8c00" : gcol(d, p.group)}">${paused ? `<span class="chk on" title="pausiert – zählt nicht mit">${ic("pause")}</span>` : skipped ? `<span class="chk on" title="diesen Monat ausgesetzt – zählt nicht mit">${ic("skip-next")}</span>` : `<button class="chk ${on ? "on" : ""}" data-a="paid" data-id="${esc(p.id)}" aria-label="abhaken">${on ? ic("check") : ""}</button>`}
-      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${d.overdue?.[p.id] ? `<span class="tag late" title="Noch nicht bezahlt, aus einem früheren Monat übernommen">⚠️ überfällig seit ${esc(fkMonthName(d.overdue[p.id]))}</span>` : ""}${p.day ? `<span class="tag">am ${fkDD(p.day)}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${fkDD(p.day)}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
+      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${d.overdue?.[p.id] ? (on ? `<span class="tag" translate="no" title="${fkL("War überfällig und ist jetzt bezahlt – bleibt bis zum nächsten Monat hier stehen", "Was overdue and is paid now – stays here until next month")}">📅 ${fkL("aus", "from")} ${esc(fkMonthName(d.overdue[p.id]))}</span>` : `<span class="tag late" translate="no" title="${fkL("Noch nicht bezahlt, aus einem früheren Monat übernommen", "Not paid yet, carried over from an earlier month")}">⚠️ ${fkL("überfällig seit", "overdue since")} ${esc(fkMonthName(d.overdue[p.id]))}</span>`) : ""}${p.day ? `<span class="tag">am ${fkDD(p.day)}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${fkDD(p.day)}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
       <div class="amt ${paused ? "" : "click"}" ${paused ? "" : `data-a="mprice" data-id="${esc(p.id)}" title="Antippen = Preis nur für diesen Monat ändern"`}>${this._m(-pamt(d, p), "neg")}</div></div>${mpOpen ? mpForm() : ""}`;
   }
   // 💳 „noch 3 Raten“ / „letzte Rate“ / „abbezahlt 🎉“

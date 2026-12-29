@@ -352,7 +352,7 @@ await sr(`h.querySelector('[data-a="sheet"][data-v="news"]').click();`);
 // 🧪 Beta-Kasten nur in Testversionen; in offiziellen Versionen steht er NICHT da
 const fkVer = JSON.parse(fs.readFileSync(path.join(root, "custom_components/fixkosten/manifest.json"), "utf8")).version;
 const hatBetaKasten = await sr(`return /Du bist in der Beta/.test(h.querySelector('.pagehost')?.textContent || '');`);
-  const isBeta = /-beta/.test(fkVer) || fkVer === "1.0.8-beta.2";
+  const isBeta = /-beta/.test(fkVer);
   check(isBeta ? "Was ist neu: Beta-Kasten" : "Was ist neu: kein Beta-Kasten (offizielle Version)", isBeta ? hatBetaKasten : !hatBetaKasten && await sr(`return (h.querySelector('.pagehost')?.textContent || '').includes('bis Version ${fkVer}');`));
 // Nach „Was ist neu“ zurück zur Einstellungsübersicht, bevor die nächste Gruppe geöffnet wird.
 await sr(`h.querySelector('.head [data-a="back"]').click();`);
@@ -599,7 +599,7 @@ check("Versionen: offiziell vor Beta, höchste zuerst", await p.evaluate(() => {
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "guide"; c._force = true; c._render(); });
 // offizielle Version: kein Kasten, nur „Die letzten Neuerungen bis Version …“ (max. 15), die neue Version zuerst
   if (!isBeta) check("Was ist neu: offiziell ohne Beta-Kasten, max. 15, neueste Version oben", await sr(`const e = h.querySelector('.elg'); const n = e?.querySelectorAll('ul > li').length || 0; return !e.querySelector('.betabox') && e.textContent.includes('bis Version ${fkVer}') && n > 0 && n <= 15;`));
-  else check("Was ist neu: Beta-Kasten für 1.0.8-beta.2, darunter max. 15", await sr(`const e = h.querySelector('.elg'); const d = [...(e?.querySelectorAll('details.elg-sec') || [])].find((x) => /Was ist neu/.test(x.querySelector('summary')?.textContent || '')); const body = d?.querySelector(':scope > div'); const box = body?.querySelector(':scope > .betabox'); const b = [...(box?.querySelectorAll('li > b') || [])].map((x) => x.textContent); const rest = body?.querySelectorAll(':scope > ul > li').length; return b.length >= 1 && b[0] === "${fkVer}" && /Du bist in der Beta 1\.0\.8-beta\.2/.test(box?.textContent || '') && /Die letzten Neuerungen bis Version/.test(body?.textContent || '') && rest > 0 && rest <= 15;`), await sr(`const e = h.querySelector('.elg'); const d = [...(e?.querySelectorAll('details.elg-sec') || [])].find((x) => /Was ist neu/.test(x.querySelector('summary')?.textContent || '')); const body = d?.querySelector(':scope > div'); const box = body?.querySelector(':scope > .betabox'); return JSON.stringify({ version: "${fkVer}", foundSection: !!d, bodyFound: !!body, boxText: box?.textContent || null, betaVersions: [...(box?.querySelectorAll('li > b') || [])].map((x) => x.textContent), officialHeading: body?.querySelector(':scope > p')?.textContent || null, officialItems: body?.querySelectorAll(':scope > ul > li').length ?? null });`));
+  else check(`Was ist neu: Beta-Kasten für ${fkVer}, darunter max. 15`, await sr(`const e = h.querySelector('.elg'); const d = [...(e?.querySelectorAll('details.elg-sec') || [])].find((x) => /Was ist neu/.test(x.querySelector('summary')?.textContent || '')); const body = d?.querySelector(':scope > div'); const box = body?.querySelector(':scope > .betabox'); const b = [...(box?.querySelectorAll('li > b') || [])].map((x) => x.textContent); const rest = body?.querySelectorAll(':scope > ul > li').length; return b.length >= 1 && b[0] === "${fkVer}" && (box?.textContent || '').includes('Du bist in der Beta ${fkVer}') && /Die letzten Neuerungen bis Version/.test(body?.textContent || '') && rest > 0 && rest <= 15;`), await sr(`const e = h.querySelector('.elg'); const d = [...(e?.querySelectorAll('details.elg-sec') || [])].find((x) => /Was ist neu/.test(x.querySelector('summary')?.textContent || '')); const body = d?.querySelector(':scope > div'); const box = body?.querySelector(':scope > .betabox'); return JSON.stringify({ version: "${fkVer}", foundSection: !!d, bodyFound: !!body, boxText: box?.textContent || null, betaVersions: [...(box?.querySelectorAll('li > b') || [])].map((x) => x.textContent), officialHeading: body?.querySelector(':scope > p')?.textContent || null, officialItems: body?.querySelectorAll(':scope > ul > li').length ?? null });`));
 await p.evaluate(() => { const c = document.querySelector('#c1'); const d = c.shadowRoot.querySelector('details.elg-sec'); if (d) d.open = true; });
 await shot("19-was-ist-neu.png");
 await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._force = true; c._render(); });
@@ -1029,6 +1029,36 @@ if (new Date().getDate() >= 6) {
   await p.waitForTimeout(80);
   p.off("dialog", dlg);
   await p.evaluate(() => { const c = document.querySelector('#c1'); c._view = "home"; c._openSec.clear(); c._open = null; c._force = true; c._render(); });
+}
+
+// ✅ 1.0.8-beta.3: Überfälligen Saison-Posten abhaken – bleibt sichtbar, zählt in der Summe, Haken rücknehmbar, weg erst beim Monatswechsel
+{
+  const saved = await p.evaluate(() => JSON.stringify(fake.data));
+  const [y, m] = (await p.evaluate(() => fake.data.month)).split("-").map(Number);
+  const prevNo = m === 1 ? 12 : m - 1, prev = `${m === 1 ? y - 1 : y}-${String(prevNo).padStart(2, "0")}`;
+  await p.evaluate(([prev, prevNo]) => {
+    fake.data.posten.push({ id: "pOd", name: "Kfz-Überfällig", amount: 120, months: [prevNo], group: fake.data.groups[0].id, pay: "lastschrift", active: true });
+    fake.data.overdue = { pOd: prev };
+    cb(JSON.parse(JSON.stringify(fake.data)));
+    const c = document.querySelector('#c1'); c._view = "home"; c._openSec.clear(); c._openSec.add("g:" + fake.data.groups[0].id); c._open = null; c._force = true; c._render();
+  }, [prev, prevNo]);
+  await p.waitForTimeout(80);
+  const state = () => p.evaluate(() => { const c = document.querySelector('#c1'), b = c.shadowRoot.querySelector('[data-a="paid"][data-id="pOd"]'), s = c._data.summary; return { row: !!b, on: !!b?.classList.contains("on"), tags: b?.closest(".item").textContent.replace(/\s+/g, " ") || "", total: s.fix_total, open: s.fix_open }; });
+  const tap = async () => { await sr(`h.querySelector('[data-a="paid"][data-id="pOd"]').click();`); await p.waitForTimeout(150); };
+  const s0 = await state();
+  check("Überfällig: Posten steht offen da", s0.row && !s0.on && /überfällig seit/.test(s0.tags), JSON.stringify(s0));
+  await shot("50-ueberfaellig-offen.png");
+  await tap();
+  const s1 = await state();
+  check("Überfällig: abgehakt bleibt er stehen, Summe gleich, offen 120 weniger", s1.row && s1.on && !/überfällig/.test(s1.tags) && s1.total === s0.total && Math.abs(s0.open - s1.open - 120) < 0.01, JSON.stringify([s0, s1]));
+  await shot("51-ueberfaellig-abgehakt.png");
+  await tap();
+  const s2 = await state();
+  check("Überfällig: Haken zurück = wieder überfällig und offen", s2.row && !s2.on && /überfällig seit/.test(s2.tags) && s2.open === s0.open, JSON.stringify(s2));
+  await p.evaluate((j) => { fake.data = JSON.parse(j); cb(JSON.parse(j)); }, saved);
+  await p.waitForTimeout(80);
+  const n = await p.evaluate(() => customElements.get("fixkosten-card").plan({ month: "2026-12", groups: [{ id: "g", start_day: 1 }], paid: {}, overdue: { a: "2026-11" }, settings: {}, konto: { balance: 0 }, posten: [{ id: "a", name: "Kfz", amount: 120, group: "g", months: [11] }], einnahmen: [], bookings: [] }, new Date(2026, 11, 15, 9)).rows.length);
+  check("Überfällig: steht in „Nächste 30 Tage“ nur einmal", n === 1, String(n));
 }
 
 // 📈 1.0.3-beta.2: Kontostand-Kurve im Monat (Statistik)

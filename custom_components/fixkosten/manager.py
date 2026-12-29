@@ -259,7 +259,10 @@ class FixkostenManager:
         })
         self.data["history"] = self.data["history"][-MAX_HISTORY:]
         # ⚠️ Saisonale Fixkosten bleiben offen, wenn sie im alten Monat gültig und noch nicht bezahlt waren.
-        overdue = self.data.setdefault("overdue", {})
+        # Die Marke bleibt auch nach dem Abhaken bis hierher stehen (Posten sichtbar, Haken rücknehmbar) – erst jetzt fliegen bezahlte raus.
+        overdue = self.data["overdue"] = {
+            k: v for k, v in (self.data.get("overdue") or {}).items() if not self.data["paid"].get(k, {}).get("paid")
+        }
         old_month = int(str(old)[5:7]) if old and len(str(old)) >= 7 else 0
         new_month = int(str(new_key)[5:7])
         if old_month:
@@ -832,8 +835,6 @@ class FixkostenManager:
             if old and old.get("ts", 0) > ts:
                 return  # neuere Änderung ist schon da
             store[item["id"]] = {"paid": bool(op.get("value", True)), "ts": ts, "by": user}
-            if t == "paid" and op.get("value", True):
-                d.setdefault("overdue", {}).pop(item["id"], None)
         elif t == "posten_month":  # 💶 Preis nur für diesen Monat (leer = wieder der gespeicherte Preis)
             item = self.find("posten", op.get("id"))
             if item is None:

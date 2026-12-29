@@ -955,6 +955,35 @@ async def test_unpaid_seasonal_fixed_cost_carries_over(hass, setup):
     assert m.summary()["available"] == 380
 
     m.apply([{"type": "paid", "id": seasonal["id"], "value": True}])
-    assert seasonal["id"] not in m.data["overdue"]
-    assert m.summary()["fix_open"] == 0
-    assert m.summary()["available"] == 500
+    # ✅ 1.0.8-beta.3: abgehakt = bleibt bis zum Monatswechsel sichtbar und in der Summe
+    assert m._counts_this_month(seasonal)
+    s = m.summary()
+    assert (s["fix_open"], s["fix_paid"], s["fix_total"], s["available"]) == (0, 120, 120, 500)
+
+    # ↩️ Haken zurück = wieder überfällig und offen
+    m.apply([{"type": "paid", "id": seasonal["id"], "value": False}])
+    assert m.data["overdue"][seasonal["id"]] == "2026-11"
+    assert m.summary()["fix_open"] == 120 and m.summary()["available"] == 380
+
+    # 🗓️ Noch ein Monat unbezahlt: bleibt mit dem ersten Monat stehen
+    m._roll_month("2027-01", by_hand=False)
+    assert m.data["overdue"][seasonal["id"]] == "2026-11" and m.summary()["fix_open"] == 120
+
+    # 🗓️ Bezahlt + Monatswechsel: jetzt weg, der Rückblick kennt den Betrag
+    m.apply([{"type": "paid", "id": seasonal["id"], "value": True}])
+    m._roll_month("2027-02", by_hand=True)
+    assert m.data["history"][-1]["fix_total"] == m.data["history"][-1]["fix_paid"] == 120
+    assert seasonal["id"] not in m.data["overdue"] and not m._counts_this_month(seasonal)
+    assert m.summary()["fix_total"] == 0
+
+
+async def test_paid_overdue_leaves_without_check_reset(hass, setup):
+    """⚙️ „Haken am Monatsanfang zurücksetzen“ aus: ein bezahlter überfälliger Posten verschwindet trotzdem beim Monatswechsel."""
+    m = mgr(hass)
+    m.data["settings"]["reset_checks"] = False
+    m.apply([{"type": "posten_save", "item": {"name": "Kfz-Steuer", "amount": 120, "months": [11], "group": "g01"}}])
+    p = m.find("posten", "Kfz-Steuer")
+    m._roll_month("2026-12", by_hand=False)
+    m.apply([{"type": "paid", "id": p["id"], "value": True}])
+    m._roll_month("2027-01", by_hand=False)
+    assert p["id"] not in m.data["overdue"] and not m._counts_this_month(p)

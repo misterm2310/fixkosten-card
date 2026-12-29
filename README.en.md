@@ -33,7 +33,7 @@ One click opens it right in your Home Assistant: [![Open in HACS](https://my.hom
 | | |
 | --- | --- |
 | 💰 **Available** | Balance − open fixed costs − payments not yet debited = what you can really spend. Green when positive, red when negative |
-| 📋 **Fixed costs** | In groups like "from the 1st" and "from the 15th", collapsed by default (total and "2 / 4" are shown in the header). Optionally a **fixed day** (e.g. on the 5th) – shown on the item. ⚠️ **Debit missing?** If an item is still not ticked 5 days after its day, it gets a **red frame** and a red-framed hint appears at the top (tap it to open the group) – forgot to tick it, or did the bank not debit it? Switch: ⚙️ → Calculation & warning → "Still open after 5 days? Warn". Items only in certain months (e.g. car tax in March) or **paused** (shown greyed out and ticked, not counted). Not **this month** only? Tap the amount → ⏭️ "Skip this month" |
+| 📋 **Fixed costs** | In groups like "from the 1st" and "from the 15th", collapsed by default (total and "2 / 4" are shown in the header). Optionally a **fixed day** (e.g. on the 5th) – shown on the item. ⚠️ **Debit missing?** If an item is still not ticked 5 days after its day, it gets a **red frame** and a red-framed hint appears at the top (tap it to open the group) – forgot to tick it, or did the bank not debit it? Switch: ⚙️ → Calculation & warning → "Still open after 5 days? Warn". Items only in certain months (e.g. car tax in March; not paid = it stays in the next month as **"⚠️ overdue since …"**) or **paused** (shown greyed out and ticked, not counted). Not **this month** only? Tap the amount → ⏭️ "Skip this month" |
 | ⠿ **Reorder** | Drag groups, items, pots, income and accounts by the handle ⠿. Items also into another group. At the top/bottom edge the page scrolls by itself (the closer to the edge, the faster) |
 | 📂 **Edit** | All sections collapsible (closed when opened, ＋ New opens them). The **groups** are under fixed costs (＋ Group). **↩️ Reset ticks** for fixed costs and for income (for fixed costs, special prices and "skip" go away too, like at the start of a month; afterwards no item with a day up to today reports "debit missing?" until the end of the month). **🗓️ From the 20th** the fixed-costs button is called **"Start new month"**: press it e.g. on payday and the next month is already running (items only for that month count right away, the old one goes to the statistics; with a confirmation, once a month, income ticks stay) |
 | ↩️ **Undo** | After deleting, "settled" or "debited", "Undo" is shown at the bottom of the card for 8 seconds |
@@ -177,6 +177,8 @@ Import: in the card under ⚙️ (admins only) or with the action `fixkosten.csv
 <details><summary><b>🗓️ Month change</b></summary>
 
 On the 1st of a month at 00:00 the integration saves the old month for the review. If the switch **"Reset ticks automatically at the start of a month"** (⚙️, default on) is on, all ticks are open again afterwards. If it is off, the ticks stay until you reset them yourself. If you already started the month earlier with **🗓️ "Start new month"**, nothing happens twice at midnight on the 1st. Items can be limited to certain months (e.g. car tax only in March) or paused.
+
+**Car tax not ticked in March?** Then it stays in April as **"⚠️ overdue since March"** and still counts. Once you tick it, it stays visible as ticked until the next month change (tap the tick = open again). After that it is gone until it is due again.
 
 </details>
 

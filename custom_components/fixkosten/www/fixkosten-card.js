@@ -534,7 +534,7 @@ function countsThisMonth(d, it) {
   if (it.until && ratesLeft(d, it) < 1) return false;
   if (it.cancelled && it.contract_end && String(d.month || monthKey()) > String(it.contract_end).slice(0, 7)) return false; // ✂️ gekündigt: nach dem letzten Laufzeit-Monat ist Schluss
   const m = it.months || [];
-  return !m.length || m.includes(Number(String(d.month || monthKey()).slice(5, 7)));
+  return !m.length || m.includes(Number(String(d.month || monthKey()).slice(5, 7))) || !!d.overdue?.[it.id];
 }
 // ⏰ Kündigungs-Wecker (genau wie cancel_info/cancel_soon in manager.py): „Läuft bis“ minus Kündigungsfrist = letzter Kündigungstag.
 // Verpasst? Dann verlängert sich der Vertrag um „Verlängerung“ Monate (Standard 12) und der Wecker fängt von vorne an.
@@ -730,6 +730,7 @@ function applyLocal(d, op) {
     d[KIND[kind]] = d[KIND[kind]].filter((x) => x.id !== op.id);
     if (d.month_price) delete d.month_price[op.id];
     if (d.skip) delete d.skip[op.id];
+    if (d.overdue) delete d.overdue[op.id];
   } else if (t === "posten_skip") { // ⏭️ Diesen Monat aussetzen (value false = doch abbuchen)
     if (op.month && op.month !== d.month) return;
     d.skip = d.skip || {};
@@ -739,13 +740,22 @@ function applyLocal(d, op) {
     d.month_price = d.month_price || {};
     if (op.amount == null || String(op.amount).trim() === "") delete d.month_price[op.id]; else d.month_price[op.id] = Math.abs(parseMoney(op.amount)) || 0;
   } else if (t === "paid") {
-    if (!op.month || op.month === d.month) d.paid[op.id] = { paid: !!op.value, ts: op.ts };
+    if (!op.month || op.month === d.month) {
+      d.paid[op.id] = { paid: !!op.value, ts: op.ts };
+      if (op.value) { d.overdue = d.overdue || {}; delete d.overdue[op.id]; }
+    }
   } else if (t === "received") {
     d.received = d.received || {};
     if (!op.month || op.month === d.month) d.received[op.id] = { paid: !!op.value, ts: op.ts };
   } else if (t === "reset_checks" && op.new_month) { // 🗓️ Neuen Monat starten (Rückblick rechnet Home Assistant)
     if (fkAhead(d)) return;
-    d.month = fkNextMonth(d.month); d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = 0;
+    const nextMonth = fkNextMonth(d.month), oldMonth = Number(String(d.month).slice(5, 7)), nextMonthNumber = Number(nextMonth.slice(5, 7));
+    d.overdue = d.overdue || {};
+    for (const p of d.posten) {
+      const months = p.months || [];
+      if (months.length && months.includes(oldMonth) && !months.includes(nextMonthNumber) && countsThisMonth(d, p) && !d.paid?.[p.id]?.paid) d.overdue[p.id] = d.overdue[p.id] || d.month;
+    }
+    d.month = nextMonth; d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = 0;
   } else if (t === "reset_checks") { if (op.scope !== "received") { d.paid = {}; d.month_price = {}; d.skip = {}; d.reset_day = fkAhead(d) ? 0 : new Date().getDate(); } if (op.scope !== "paid") d.received = {}; } // ↩️ scope: nur Fixkosten (mit Sonderpreisen + Aussetzen) / nur Einnahmen
   else if (t === "konto") {
     if ("balance" in op) { d.konto.balance = parseMoney(op.balance); d.konto.updated = op.ts; }
@@ -1702,7 +1712,7 @@ class FixkostenCard extends HTMLElement {
         <div class="btnrow">${skipped ? `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="0">${ic("restore")}Doch abbuchen</button>` : `<button type="button" class="btn" data-a="skip" data-id="${esc(p.id)}" data-v="1">${ic("skip-next")}Diesen Monat aussetzen</button>`}</div></form>`;
     };
     return `<div class="item ${on ? "done" : ""} ${mpOpen ? "opened" : ""} ${paused ? "paused" : ""} ${late ? "late" : ""} ${cSoon ? "cancel" : ""}" style="--cc:${late || cSoon ? "#fb8c00" : gcol(d, p.group)}">${paused ? `<span class="chk on" title="pausiert – zählt nicht mit">${ic("pause")}</span>` : skipped ? `<span class="chk on" title="diesen Monat ausgesetzt – zählt nicht mit">${ic("skip-next")}</span>` : `<button class="chk ${on ? "on" : ""}" data-a="paid" data-id="${esc(p.id)}" aria-label="abhaken">${on ? ic("check") : ""}</button>`}
-      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${p.day ? `<span class="tag">am ${fkDD(p.day)}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${fkDD(p.day)}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
+      <div class="n"><b>${esc(p.name)}</b><div class="meta">${paused ? `<span class="tag">⏸️ pausiert</span>` : ""}${skipped ? `<span class="tag" title="Nächsten Monat wird wieder normal abgebucht">⏭️ im ${esc(mon)} ausgesetzt</span>` : ""}${d.overdue?.[p.id] ? `<span class="tag late" title="Noch nicht bezahlt, aus einem früheren Monat übernommen">⚠️ überfällig seit ${esc(fkMonthName(d.overdue[p.id]))}</span>` : ""}${p.day ? `<span class="tag">am ${fkDD(p.day)}.</span>` : ""}${pcTag}${belegTag}${late ? `<span class="tag late" title="Seit dem ${fkDD(p.day)}. fällig und noch kein Haken: vergessen zu haken – oder hat die Bank nicht abgebucht?">⚠️ Abbuchung fehlt?</span>` : ""}${cTag}${p.until ? `<span class="tag" title="Ratenzahlung bis ${esc(fkUntil(p.until))}">${this._rates(d, p)}</span>` : ""}<span class="tag">${esc((PAY[p.pay] || PAY.keine)[0])}</span>${!paused && on && d.paid[p.id]?.ts ? `<span class="tag" title="abgehakt am">✓ ${fkDay(d.paid[p.id].ts)}</span>` : ""}${special != null ? `<span class="tag mp" title="normal ${esc(money(p.amount))}">✏️ nur ${esc(mon)}</span>` : ""}${p.note ? `<span class="tag">${esc(p.note)}</span>` : ""}</div></div>
       <div class="amt ${paused ? "" : "click"}" ${paused ? "" : `data-a="mprice" data-id="${esc(p.id)}" title="Antippen = Preis nur für diesen Monat ändern"`}>${this._m(-pamt(d, p), "neg")}</div></div>${mpOpen ? mpForm() : ""}`;
   }
   // 💳 „noch 3 Raten“ / „letzte Rate“ / „abbezahlt 🎉“
@@ -2519,7 +2529,7 @@ class FixkostenCard extends HTMLElement {
     else if (a === "newmonth") { // 🗓️ Neuen Monat starten – mit Rückfrage, nur einmal pro Monat
       const d = this._data; if (!d || fkAhead(d) || new Date().getDate() < FK_NEW_MONTH_DAY) return;
       const nm = fkMonthName(fkNextMonth(d.month)), om = fkMonthName(d.month);
-      if (confirm(FK_LANG === "en" ? `Start ${nm} now? ${om} will be closed and saved to the statistics.\n\nAll fixed-cost ticks, one-off prices and “skip this month” are removed. Income ticks stay.\n\nThis works only once a month – at midnight on the 1st nothing happens twice.` : `${nm} jetzt starten? ${om} wird abgeschlossen und kommt in die Statistik.\n\nAlle Fixkosten-Haken, Sonderpreise und „Diesen Monat aussetzen“ gehen weg. Die Einnahmen-Haken bleiben.\n\nDas geht nur einmal pro Monat – um Mitternacht am 1. passiert dann nichts doppelt.`)) this._send({ type: "reset_checks", scope: "paid", new_month: true });
+      if (confirm(FK_LANG === "en" ? `Start ${nm} now? ${om} will be closed and saved to the statistics.\n\nAll fixed-cost ticks, one-off prices and “skip this month” are removed. Unpaid seasonal fixed costs stay visible as overdue. Income ticks stay.\n\nThis works only once a month – at midnight on the 1st nothing happens twice.` : `${nm} jetzt starten? ${om} wird abgeschlossen und kommt in die Statistik.\n\nAlle Fixkosten-Haken, Sonderpreise und „Diesen Monat aussetzen“ gehen weg. Nicht bezahlte saisonale Fixkosten bleiben als überfällig stehen. Die Einnahmen-Haken bleiben.\n\nDas geht nur einmal pro Monat – um Mitternacht am 1. passiert dann nichts doppelt.`)) this._send({ type: "reset_checks", scope: "paid", new_month: true });
     }
     else if (a === "resetpart") { const paid = el.dataset.v === "paid"; if (fkConfirm(paid ? "Alle Fixkosten-Haken dieses Monats entfernen?\n\nAuch alle Sonderpreise („nur diesen Monat“) und „Diesen Monat aussetzen“ gehen weg – danach gilt wieder der gespeicherte Preis.\n\nBis Monatsende kommt für Posten bis heute kein „Abbuchung fehlt?“ mehr." : "Alle Einnahmen-Haken dieses Monats entfernen?")) this._send({ type: "reset_checks", scope: paid ? "paid" : "received" }); } // ↩️ nur dieser Abschnitt
     else if (a === "lateopen") { if (el.dataset.v) this._openSec.add("g:" + el.dataset.v); else this._openSec.delete("ausgaben_zu"); redraw(); setTimeout(() => this.shadowRoot.querySelector(el.dataset.c ? ".item.cancel" : ".item.late")?.scrollIntoView({ block: "center", behavior: "smooth" }), 40); } // ⚠️ Gruppe aufklappen

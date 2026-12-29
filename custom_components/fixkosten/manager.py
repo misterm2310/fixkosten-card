@@ -157,6 +157,7 @@ def _empty() -> dict[str, Any]:
         "konto": {"balance": 0.0, "updated": 0},
         "month": "",
         "paid": {},
+        "overdue": {},  # ⚠️ nicht bezahlte saisonale Fixkosten aus einem früheren Monat
         "received": {},
         "month_price": {},  # 💶 Preis nur für diesen Monat (Posten-id → Betrag), am Monatsanfang wieder weg
         "skip": {},  # ⏭️ diesen Monat ausgesetzt (Posten-id → Zeitstempel), am Monatsanfang wieder weg
@@ -257,6 +258,17 @@ class FixkostenManager:
             "spent": self._spent_by_name(old),  # 📊 1.0.7-beta.5: wofür das Geld ging (für „Wofür ging das Geld?“ im Jahr)
         })
         self.data["history"] = self.data["history"][-MAX_HISTORY:]
+        # ⚠️ Saisonale Fixkosten bleiben offen, wenn sie im alten Monat gültig und noch nicht bezahlt waren.
+        overdue = self.data.setdefault("overdue", {})
+        old_month = int(str(old)[5:7]) if old and len(str(old)) >= 7 else 0
+        new_month = int(str(new_key)[5:7])
+        if old_month:
+            for item in self.data["posten"]:
+                months = item.get("months") or []
+                if (months and old_month in months and new_month not in months
+                        and self._counts_this_month(item)
+                        and not self.data["paid"].get(item["id"], {}).get("paid")):
+                    overdue.setdefault(item["id"], old)
         if by_hand:
             self.data["paid"] = {}
         elif self.data["settings"].get("reset_checks", True):
@@ -333,7 +345,7 @@ class FixkostenManager:
         if item.get("cancelled") and item.get("contract_end") and str(self.data["month"]) > str(item["contract_end"])[:7]:
             return False  # ✂️ gekündigt: nach dem letzten Laufzeit-Monat ist Schluss
         months = item.get("months") or []
-        return not months or int(self.data["month"][5:7] or 0) in months
+        return not months or int(self.data["month"][5:7] or 0) in months or item.get("id") in (self.data.get("overdue") or {})
 
     def cancel_soon(self) -> list[dict[str, Any]]:
         """⏰ Verträge, deren letzter Kündigungstag in den nächsten CANCEL_WARN_DAYS Tagen liegt (gekündigte und pausierte nicht)."""
@@ -805,6 +817,7 @@ class FixkostenManager:
             d["received"].pop(item["id"], None)
             d["month_price"].pop(item["id"], None)
             d["skip"].pop(item["id"], None)
+            d["overdue"].pop(item["id"], None)
             if kind == "posten" and item.get("beleg"):
                 self.hass.async_add_executor_job(self._beleg_remove, item["id"])  # 📎 Foto mit weg
         elif t in ("paid", "received"):
@@ -819,6 +832,8 @@ class FixkostenManager:
             if old and old.get("ts", 0) > ts:
                 return  # neuere Änderung ist schon da
             store[item["id"]] = {"paid": bool(op.get("value", True)), "ts": ts, "by": user}
+            if t == "paid" and op.get("value", True):
+                d.setdefault("overdue", {}).pop(item["id"], None)
         elif t == "posten_month":  # 💶 Preis nur für diesen Monat (leer = wieder der gespeicherte Preis)
             item = self.find("posten", op.get("id"))
             if item is None:

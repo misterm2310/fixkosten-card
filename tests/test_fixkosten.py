@@ -933,3 +933,28 @@ async def test_sortieren_bargeld_wofuer(hass, setup):
         b["month"] = mk
     m._roll_month("2099-01", by_hand=True)
     assert m.data["history"][-1]["spent"] == {"Tanken": 40.0, "Bäckerei": 8.0}
+
+
+async def test_unpaid_seasonal_fixed_cost_carries_over(hass, setup):
+    m = mgr(hass)
+    m.apply([
+        {"type": "konto", "balance": 500},
+        {"type": "posten_save", "item": {"name": "Kfz-Steuer", "amount": 120, "months": [11], "group": "g01"}},
+        {"type": "posten_save", "item": {"name": "Schon bezahlt", "amount": 80, "months": [11], "group": "g01"}},
+    ])
+    seasonal = m.find("posten", "Kfz-Steuer")
+    paid = m.find("posten", "Schon bezahlt")
+    m.apply([{"type": "paid", "id": paid["id"], "value": True}])
+
+    m._roll_month("2026-12", by_hand=True)
+
+    assert m.data["overdue"][seasonal["id"]] == "2026-11"
+    assert paid["id"] not in m.data["overdue"]
+    assert m._counts_this_month(seasonal)
+    assert m.summary()["fix_open"] == 120
+    assert m.summary()["available"] == -120
+
+    m.apply([{"type": "paid", "id": seasonal["id"], "value": True}])
+    assert seasonal["id"] not in m.data["overdue"]
+    assert m.summary()["fix_open"] == 0
+    assert m.summary()["available"] == 0

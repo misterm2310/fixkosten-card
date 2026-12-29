@@ -354,6 +354,8 @@ const fkVer = JSON.parse(fs.readFileSync(path.join(root, "custom_components/fixk
 const hatBetaKasten = await sr(`return /Du bist in der Beta/.test(h.querySelector('.pagehost')?.textContent || '');`);
   const isBeta = /-beta/.test(fkVer) || fkVer === "1.0.8.1";
   check(isBeta ? "Was ist neu: Beta-Kasten" : "Was ist neu: kein Beta-Kasten (offizielle Version)", isBeta ? hatBetaKasten : !hatBetaKasten && await sr(`return (h.querySelector('.pagehost')?.textContent || '').includes('bis Version ${fkVer}');`));
+// Nach „Was ist neu“ zurück zur Einstellungsübersicht, bevor die nächste Gruppe geöffnet wird.
+await sr(`h.querySelector('.head [data-a="back"]').click();`);
 // 📊 Rückblick, 🩺 Gesundheit, 💣 Werkseinstellungen in ⚙️
 await sr(`h.querySelector('[data-a="setgrp"][data-v="Daten"]').click(); h.querySelector('[data-a="sheet"][data-v="hist"]').click();`);
 check("Rückblick in ⚙️: 4 Monate", await sr(`return h.querySelectorAll('.pagehost .hist .m').length === 4;`));
